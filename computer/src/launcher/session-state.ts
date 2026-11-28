@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { FollowupState, ReplyMethod, SessionKey } from "../protocol-v2";
+import type { FollowupState, SessionKey } from "../protocol-v2";
 import type { ChannelState, CommandResult, SendError, TypeCommand, WriteCheckPhase } from "./launcher-hub";
 import { bgReplyText } from "./paste-text";
 
@@ -949,7 +949,6 @@ export class LauncherRouter {
   private readonly shown = new Map<SessionKey, string>();
   private watchTimer?: NodeJS.Timeout;
   private readonly bgSwitch: () => boolean;
-  private readonly replyMethod: () => ReplyMethod;
   private readonly log?: (event: string, meta: Record<string, unknown>) => void;
   /** The last `bg_decision` logged for each session, so only a change says anything. */
   private readonly bgLogged = new Map<SessionKey, string>();
@@ -965,8 +964,6 @@ export class LauncherRouter {
     onStateChange?: (key: SessionKey) => void;
     /** The phone's opt-in for background replies, read live; absent, off. */
     bgReplies?: () => boolean;
-    /** The phone's reply method, read live; absent, "screen". */
-    replyMethod?: () => ReplyMethod;
     /** Where `bg_decision` lines go: names, a raw status and numbers, never prompt text. */
     log?: (event: string, meta: Record<string, unknown>) => void;
   }) {
@@ -982,7 +979,6 @@ export class LauncherRouter {
       bgAcceptMs: options.timings?.bgAcceptMs ?? BG_ACCEPT_MS,
     };
     this.bgSwitch = options.bgReplies ?? (() => false);
-    this.replyMethod = options.replyMethod ?? (() => "screen");
     this.onStateChange = options.onStateChange ?? (() => undefined);
     this.port.onWriteCheck?.((key, cmdId, phase) => this.writeCheck(key, cmdId, phase));
     this.port.onCommandWritten((key, cmdId, at) => {
@@ -1342,8 +1338,11 @@ export class LauncherRouter {
       return fail("not_launcher");
     }
     const epoch = this.epoch(key);
-    // The route is chosen once per reply, before anything waits. Counts and classes only, never the text.
-    const channel = this.replyMethod() === "channel" ? this.port.channelState?.(key) ?? "none" : "none";
+    // The route is chosen once per reply, before anything waits, and is fixed by the session itself: whether
+    // its launcher started a channel at all (rk claude reads the phone's setting only at startup). A setting
+    // changed later is for the next session; a session without a channel always uses Screen. Counts and
+    // classes only, never the text.
+    const channel = this.port.channelState?.(key) ?? "none";
     if (channel === "ready") {
       this.log?.("reply_route", { session: key, route: "channel" });
       const outcome = await this.followupChannel(key, start.gen, epoch, text, deliverHeld);
@@ -1421,8 +1420,8 @@ export class LauncherRouter {
     epoch: number,
     takeHeld: boolean,
     background: boolean,
-    /** The reply is not typed, so a draft in the prompt box cannot be overwritten by it. */
-    ignoreDraft = false,
+    /** The channel route: the reply is not typed, so a draft in the prompt box cannot be overwritten by it. */
+    channelRoute = false,
   ): Promise<string> {
     const deadline = this.clock() + this.timings.readyWaitMs;
     for (;;) {
@@ -1440,14 +1439,17 @@ export class LauncherRouter {
       }
       // The launcher would hold it behind the draft anyway (Review Focus 1);
       // waiting here keeps what agentd dispatches in line with what it shows.
-      const draft = !ignoreDraft && this.port.laptopDraft(key);
+      const draft = !channelRoute && this.port.laptopDraft(key);
+      // A hook announced a dialog that is not closed yet, before the approval manager knows of it: no reply
+      // goes in, by either route (the channel route's reply is a turn that would answer or pre-empt it).
+      const announced = channelRoute &&this.states.dialogAnnounced(key);
       // Only a text reply is held back by the screen's word; compact and model keep today's idle rule.
       const asks = background && this.screenAsks(key);
       const notFileReady = background && state !== "ready" && state !== "held";
       // The launcher's own screen first (auto-approving modes), then the subagent evidence.
       const viaScreen = notFileReady && this.screenReady(key);
       const viaBg = notFileReady && !viaScreen && this.bgAssess(key) === "ready";
-      if ((state === "ready" || viaScreen || viaBg) && !draft && !asks && this.states.claim(key)) {
+      if ((state === "ready" || viaScreen || viaBg) && !draft && !asks && !announced && this.states.claim(key)) {
         return viaScreen ? "ready_screen" : viaBg ? "ready_bg" : "ready";
       }
       if (this.clock() >= deadline) {

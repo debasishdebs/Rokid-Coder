@@ -245,7 +245,22 @@ test("hub_accepts_the_channel_with_the_right_token_and_returns_results", async (
   });
 });
 
-test("a_replacement_channel_server_settles_the_reply_in_flight_as_not_sent", async (t) => {
+test("a_channel_server_that_disconnects_with_a_reply_in_flight_settles_it_as_a_timeout", async (t) => {
+  await withHub(async ({ hub, sessionsDir }) => {
+    await boundLauncher(t, hub, sessionsDir);
+    const channel = await channelConnection(hub);
+    await until(() => channel.frames.find((f) => f.type === "channel_ok"), 3000, "channel_ok");
+    const started = Date.now();
+    const sent = hub.channelSend(KEY, "cmd-d1", "reply");
+    await until(() => channel.frames.find((f) => f.type === "reply"), 3000, "reply frame");
+    // The server may have pushed the reply before it died: the phone must not be told to resend it.
+    channel.socket.destroy();
+    assert.deepEqual(await sent, { ok: false, error: "timeout" });
+    assert.ok(Date.now() - started < 2500, "settled at the disconnect, not by the timeout");
+  });
+});
+
+test("a_replacement_channel_server_settles_the_reply_in_flight_as_a_timeout", async (t) => {
   await withHub(async ({ hub, sessionsDir }) => {
     await boundLauncher(t, hub, sessionsDir);
     const first = await channelConnection(hub);
@@ -256,8 +271,9 @@ test("a_replacement_channel_server_settles_the_reply_in_flight_as_not_sent", asy
     // Claude restarts its server: a second one says hello while the reply is still unanswered.
     const second = await channelConnection(hub);
     await until(() => second.frames.find((f) => f.type === "channel_ok"), 3000, "second channel_ok");
-    // Not a 5 s timeout with consumed:true behind it: an immediate not_sent the sender can act on.
-    assert.deepEqual(await sent, { ok: false, error: "not_sent" });
+    // The old server may have pushed the reply already: settled at once the way a timeout is (the router
+    // spends it, consumed:true), so a retry cannot duplicate it, without waiting out the 5 s.
+    assert.deepEqual(await sent, { ok: false, error: "timeout" });
     assert.ok(Date.now() - started < 2500, "settled at the replacement, not by the timeout");
     assert.equal(hub.channelState(KEY), "ready");
     const next = hub.channelSend(KEY, "cmd-r2", "again");

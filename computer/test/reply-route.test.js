@@ -25,10 +25,10 @@ async function until(check, ms = 2000, what = "condition") {
   }
 }
 
-function setup({ method = "channel", channel = "ready", channelResult = { ok: true }, asking = false, status = "idle", draft = false } = {}) {
+function setup({ channel = "ready", channelResult = { ok: true }, asking = false, status = "idle", draft = false } = {}) {
   const written = [];
   const changes = [];
-  const state = { channel, channelResult, method };
+  const state = { channel, channelResult, method: "channel" };
   const port = {
     typed: [],
     pushed: [],
@@ -74,6 +74,8 @@ function setup({ method = "channel", channel = "ready", channelResult = { ok: tr
     port,
     states,
     timings: TIMINGS,
+    // A phone's setting that is flipped at any time. The router must ignore it: the session's own
+    // channel state (what its launcher started) decides the route.
     replyMethod: () => state.method,
     log: (event, meta) => logs.push({ event, meta }),
   });
@@ -90,8 +92,19 @@ const notHeld = () => assert.fail("not held");
 const routes = (logs) => logs.filter((l) => l.event === "reply_route").map((l) => l.meta.route);
 const count = (logs, event) => logs.filter((l) => l.event === event).length;
 
-test("route_screen_when_the_setting_is_screen_even_with_a_ready_channel", async () => {
-  const { port, router, logs, finishTyped } = setup({ method: "screen", channel: "ready" });
+test("a_setting_flipped_to_screen_mid_channel_session_keeps_the_channel", async () => {
+  // rk claude chose the channel at startup; the phone says a changed setting applies to the next session.
+  const { port, router, logs, state } = setup({ channel: "ready" });
+  state.method = "screen";
+  assert.deepEqual(await router.followup(KEY, SECRET_TEXT, notHeld), { ok: true });
+  assert.equal(port.pushed.length, 1, "still pushed through the channel");
+  assert.equal(port.typed.length, 0, "nothing typed");
+  assert.deepEqual(routes(logs), ["channel"]);
+});
+
+test("a_setting_flipped_to_channel_with_a_screen_only_session_stays_on_screen", async () => {
+  const { port, router, logs, state, finishTyped } = setup({ channel: "none" });
+  state.method = "channel";
   const result = router.followup(KEY, SECRET_TEXT, notHeld);
   await finishTyped();
   assert.deepEqual(await result, { ok: true });
@@ -102,7 +115,7 @@ test("route_screen_when_the_setting_is_screen_even_with_a_ready_channel", async 
 });
 
 test("route_screen_unchanged_when_the_channel_is_not_started_or_not_ready_yet", async () => {
-  const { port, router, logs, finishTyped } = setup({ method: "channel", channel: "none" });
+  const { port, router, logs, finishTyped } = setup({ channel: "none" });
   const result = router.followup(KEY, SECRET_TEXT, notHeld);
   await finishTyped();
   assert.deepEqual(await result, { ok: true });
@@ -113,7 +126,7 @@ test("route_screen_unchanged_when_the_channel_is_not_started_or_not_ready_yet", 
 });
 
 test("route_channel_when_ready_and_the_session_is_idle", async () => {
-  const { port, router, logs, states } = setup({ method: "channel", channel: "ready" });
+  const { port, router, logs, states } = setup({ channel: "ready" });
   assert.equal(states.state(KEY), "ready");
   assert.deepEqual(await router.followup(KEY, SECRET_TEXT, notHeld), { ok: true });
   assert.equal(port.pushed.length, 1, "one reply sent once");
@@ -128,7 +141,7 @@ test("route_channel_when_ready_and_the_session_is_idle", async () => {
 
 test("channel_route_keeps_the_session_state_gate_busy_and_dialog", async () => {
   for (const [name, options] of [["busy turn", { status: "busy" }], ["permission dialog", { asking: true }]]) {
-    const { port, router } = setup({ method: "channel", channel: "ready", ...options });
+    const { port, router } = setup({ channel: "ready", ...options });
     const result = await router.followup(KEY, SECRET_TEXT, notHeld);
     assert.equal(result.ok, false, name);
     assert.equal(result.error, "busy", name);
@@ -138,17 +151,17 @@ test("channel_route_keeps_the_session_state_gate_busy_and_dialog", async () => {
 });
 
 test("channel_route_ignores_the_screen_draft_but_screen_does_not", async () => {
-  const channel = setup({ method: "channel", channel: "ready", draft: true });
+  const channel = setup({ channel: "ready", draft: true });
   assert.deepEqual(await channel.router.followup(KEY, SECRET_TEXT, notHeld), { ok: true });
   assert.equal(channel.port.pushed.length, 1, "nothing is typed into the box, so a draft in it is no reason to wait");
 
-  const screen = setup({ method: "screen", channel: "ready", draft: true });
+  const screen = setup({ channel: "none", draft: true });
   const result = await screen.router.followup(KEY, SECRET_TEXT, notHeld);
   assert.deepEqual(result, { ok: false, error: "laptop_draft" });
 });
 
 test("channel_route_takes_a_held_stop_the_way_screen_does", async () => {
-  const { port, router, flags } = setup({ method: "channel", channel: "ready" });
+  const { port, router, flags } = setup({ channel: "ready" });
   flags.held = true;
   let delivered = 0;
   assert.deepEqual(await router.followup(KEY, SECRET_TEXT, () => (delivered += 1, { ok: true })), { ok: true });
@@ -158,7 +171,7 @@ test("channel_route_takes_a_held_stop_the_way_screen_does", async () => {
 });
 
 test("channel_unavailable_reply_goes_through_screen_and_logs_the_fallback", async () => {
-  const { port, router, logs, finishTyped } = setup({ method: "channel", channel: "unavailable" });
+  const { port, router, logs, finishTyped } = setup({ channel: "unavailable" });
   const result = router.followup(KEY, SECRET_TEXT, notHeld);
   await finishTyped();
   assert.deepEqual(await result, { ok: true });
@@ -171,7 +184,6 @@ test("channel_unavailable_reply_goes_through_screen_and_logs_the_fallback", asyn
 
 test("a_channel_lost_at_the_moment_of_sending_falls_back_once_and_types_once", async () => {
   const { port, router, logs, finishTyped } = setup({
-    method: "channel",
     channel: "ready",
     channelResult: { ok: false, error: "channel_unavailable" },
   });
@@ -186,7 +198,7 @@ test("a_channel_lost_at_the_moment_of_sending_falls_back_once_and_types_once", a
 
 test("a_fallback_never_types_over_a_dialog", async () => {
   // Unavailable channel, permission dialog open: the Screen gate refuses, nothing is typed.
-  const unavailable = setup({ method: "channel", channel: "unavailable", asking: true });
+  const unavailable = setup({ channel: "unavailable", asking: true });
   const first = await unavailable.router.followup(KEY, SECRET_TEXT, notHeld);
   assert.deepEqual(first, { ok: false, error: "busy" });
   assert.equal(unavailable.port.typed.length, 0);
@@ -194,7 +206,7 @@ test("a_fallback_never_types_over_a_dialog", async () => {
 
   // A channel that fails at the moment of sending, with a dialog up: the gate was passed before the dialog
   // opened, and nothing was typed on top of it afterwards either.
-  const lost = setup({ method: "channel", channel: "ready", channelResult: { ok: false, error: "channel_unavailable" } });
+  const lost = setup({ channel: "ready", channelResult: { ok: false, error: "channel_unavailable" } });
   lost.port.channelSend = () => {
     lost.flags.asking = true;
     return Promise.resolve({ ok: false, error: "channel_unavailable" });
@@ -206,7 +218,7 @@ test("a_fallback_never_types_over_a_dialog", async () => {
 
 test("a_channel_failure_after_sending_is_not_retried_on_screen", async () => {
   for (const [error, consumed] of [["timeout", true], ["exited", true], ["not_sent", undefined]]) {
-    const { port, router, logs } = setup({ method: "channel", channel: "ready", channelResult: { ok: false, error } });
+    const { port, router, logs } = setup({ channel: "ready", channelResult: { ok: false, error } });
     const result = await router.followup(KEY, SECRET_TEXT, notHeld);
     assert.equal(result.ok, false, error);
     assert.equal(result.error, error);
@@ -217,10 +229,15 @@ test("a_channel_failure_after_sending_is_not_retried_on_screen", async () => {
   }
 });
 
-test("the_setting_is_read_per_reply", async () => {
-  const { port, router, state } = setup({ method: "screen", channel: "ready" });
-  state.method = "channel";
+test("a_channel_reply_waits_out_a_dialog_a_hook_announced_before_the_approval_manager_knows", async () => {
+  // PermissionRequest has arrived, asking() is still false: the gap the idle gate alone does not see.
+  const { port, router } = setup({ channel: "ready" });
+  router.onHook(KEY, "PermissionRequest", { tool_name: "Bash", tool_input: { command: "ls" } });
+  assert.deepEqual(await router.followup(KEY, SECRET_TEXT, notHeld), { ok: false, error: "busy" });
+  assert.equal(port.pushed.length, 0, "nothing pushed while the dialog is open");
+  assert.equal(port.typed.length, 0);
+  // Its Post hook closes the dialog: the reply goes.
+  router.onHook(KEY, "PostToolUse", { tool_name: "Bash", tool_input: { command: "ls" } });
   assert.deepEqual(await router.followup(KEY, SECRET_TEXT, notHeld), { ok: true });
   assert.equal(port.pushed.length, 1);
-  assert.equal(port.typed.length, 0);
 });

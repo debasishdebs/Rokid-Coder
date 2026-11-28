@@ -1042,12 +1042,11 @@ export class LauncherHub {
     if (previous && !previous.closed) {
       // Claude restarted its server (/mcp reconnect): the newest connection with the token is the live one.
       // A reply in flight on the old server is settled here, because clearing channelOwner below stops
-      // drop() from doing it. Same answer as when a server disconnects: not_sent, consumed false, so the
-      // sender may use Screen. The old server was shut down by Claude (that is why a new one is here), so
-      // the frame almost surely never reached Claude; the residual risk, a frame it pushed an instant
-      // before, is the same one a server disconnect has, and a duplicate is preferred to a lost reply
-      // with no error. Waiting 5 s for a timeout would report consumed:true and lose the reply.
-      this.settleChannelPending(owner, "not_sent");
+      // drop() from doing it. Same answer as when a server disconnects, and as the 5 s timeout: "timeout",
+      // which the router spends (consumed:true). The reply was already written to the old server, which may
+      // have pushed it to Claude before its reply_result got here; letting the phone retry would then
+      // duplicate it. A lost reply is accepted over a duplicate, so it is settled now rather than after 5 s.
+      this.settleChannelPending(owner, "timeout");
       previous.channelOwner = undefined;
       this.drop(previous, "channel_replaced");
     }
@@ -1402,7 +1401,9 @@ export class LauncherHub {
       // The channel server went away; it reconnects itself while Claude lives.
       owner.channel = undefined;
       owner.channelUnavailable = true;
-      this.settleChannelPending(owner, "not_sent");
+      // A reply in flight was already written; the server may have pushed it before it went away. Settled as
+      // a timeout is (consumed:true): a lost reply is accepted over a duplicate on retry.
+      this.settleChannelPending(owner, "timeout");
       this.options.logger.info("channel_unavailable", { reason: "not_connected" });
     }
     if (connection.channel) {
