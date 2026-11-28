@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { FollowupState, SessionKey } from "../protocol-v2";
-import type { CommandResult, SendError, TypeCommand, WriteCheckPhase } from "./launcher-hub";
+import type { FollowupState, ReplyMethod, SessionKey } from "../protocol-v2";
+import type { ChannelState, CommandResult, SendError, TypeCommand, WriteCheckPhase } from "./launcher-hub";
 import { bgReplyText } from "./paste-text";
 
 /**
@@ -875,6 +875,10 @@ export interface LauncherPort {
   onLateResult(cb: (cmdId: string, ok: boolean) => void): void;
   /** A launcher asks, mid-command, whether a background reply may write now (`paste`, then `enter`). */
   onWriteCheck?(cb: (key: SessionKey, cmdId: string, phase: WriteCheckPhase) => boolean): void;
+  /** The session's reply channel; a port without one has none. */
+  channelState?(key: SessionKey): ChannelState;
+  /** One reply to the channel server. `channel_unavailable` means nothing was sent. */
+  channelSend?(key: SessionKey, cmdId: string, text: string): Promise<CommandResult>;
 }
 
 export interface RouterTimings {
@@ -945,6 +949,7 @@ export class LauncherRouter {
   private readonly shown = new Map<SessionKey, string>();
   private watchTimer?: NodeJS.Timeout;
   private readonly bgSwitch: () => boolean;
+  private readonly replyMethod: () => ReplyMethod;
   private readonly log?: (event: string, meta: Record<string, unknown>) => void;
   /** The last `bg_decision` logged for each session, so only a change says anything. */
   private readonly bgLogged = new Map<SessionKey, string>();
@@ -960,6 +965,8 @@ export class LauncherRouter {
     onStateChange?: (key: SessionKey) => void;
     /** The phone's opt-in for background replies, read live; absent, off. */
     bgReplies?: () => boolean;
+    /** The phone's reply method, read live; absent, "screen". */
+    replyMethod?: () => ReplyMethod;
     /** Where `bg_decision` lines go: names, a raw status and numbers, never prompt text. */
     log?: (event: string, meta: Record<string, unknown>) => void;
   }) {
@@ -975,6 +982,7 @@ export class LauncherRouter {
       bgAcceptMs: options.timings?.bgAcceptMs ?? BG_ACCEPT_MS,
     };
     this.bgSwitch = options.bgReplies ?? (() => false);
+    this.replyMethod = options.replyMethod ?? (() => "screen");
     this.onStateChange = options.onStateChange ?? (() => undefined);
     this.port.onWriteCheck?.((key, cmdId, phase) => this.writeCheck(key, cmdId, phase));
     this.port.onCommandWritten((key, cmdId, at) => {
@@ -1334,6 +1342,20 @@ export class LauncherRouter {
       return fail("not_launcher");
     }
     const epoch = this.epoch(key);
+    // The route is chosen once per reply, before anything waits. Counts and classes only, never the text.
+    const channel = this.replyMethod() === "channel" ? this.port.channelState?.(key) ?? "none" : "none";
+    if (channel === "ready") {
+      this.log?.("reply_route", { session: key, route: "channel" });
+      const outcome = await this.followupChannel(key, start.gen, epoch, text, deliverHeld);
+      if (outcome !== undefined) {
+        return outcome;
+      }
+      // The channel went away before anything was sent: this one reply takes Screen.
+      this.log?.("reply_route_fallback", { session: key });
+    } else if (channel === "unavailable") {
+      this.log?.("reply_route_fallback", { session: key });
+    }
+    this.log?.("reply_route", { session: key, route: "screen" });
     // Only a text Claude can echo whole may take the background route.
     const ready = await this.waitForReady(key, start.gen, epoch, true, bgReplyText(text) !== undefined);
     if (ready === "held") {
@@ -1343,6 +1365,48 @@ export class LauncherRouter {
       return fail(ready);
     }
     return this.run(key, start.gen, epoch, { command: "text", text }, ready !== "ready", ready === "ready_screen");
+  }
+
+  /**
+   * The channel route: the same session-state gate as Screen (idle, no dialog, no draft evidence from the
+   * hooks and the sessions file), but nothing is typed, so the launcher's own screen reading (a draft in
+   * the box) does not apply. Undefined when the channel was gone at the moment of sending: nothing was
+   * sent, and the caller routes the reply through Screen.
+   */
+  private async followupChannel(
+    key: SessionKey,
+    gen: number,
+    epoch: number,
+    text: string,
+    deliverHeld: () => RouteOutcome,
+  ): Promise<RouteOutcome | undefined> {
+    const ready = await this.waitForReady(key, gen, epoch, true, false, true);
+    if (ready === "held") {
+      return deliverHeld();
+    }
+    if (ready !== "ready") {
+      return fail(ready);
+    }
+    try {
+      if (epoch !== this.epoch(key)) {
+        return fail("cancelled");
+      }
+      const result = await (this.port.channelSend as NonNullable<LauncherPort["channelSend"]>)(key, randomUUID(), text);
+      if (result.ok) {
+        // Claude takes it as a turn: the session is busy until it is seen idle again, as after a typed reply.
+        this.states.latch(key, this.clock());
+        return OK;
+      }
+      const error: SendError = result.error ?? "not_sent";
+      if (error === "channel_unavailable") {
+        return undefined;
+      }
+      // A timeout, or the channel lost mid-send: whether it went in is not known, so the msgId is spent.
+      return error === "timeout" || error === "exited" ? { ok: false, error, consumed: true } : fail(error);
+    } finally {
+      this.states.release(key);
+      this.look(key, true);
+    }
   }
 
   /**
@@ -1357,6 +1421,8 @@ export class LauncherRouter {
     epoch: number,
     takeHeld: boolean,
     background: boolean,
+    /** The reply is not typed, so a draft in the prompt box cannot be overwritten by it. */
+    ignoreDraft = false,
   ): Promise<string> {
     const deadline = this.clock() + this.timings.readyWaitMs;
     for (;;) {
@@ -1374,7 +1440,7 @@ export class LauncherRouter {
       }
       // The launcher would hold it behind the draft anyway (Review Focus 1);
       // waiting here keeps what agentd dispatches in line with what it shows.
-      const draft = this.port.laptopDraft(key);
+      const draft = !ignoreDraft && this.port.laptopDraft(key);
       // Only a text reply is held back by the screen's word; compact and model keep today's idle rule.
       const asks = background && this.screenAsks(key);
       const notFileReady = background && state !== "ready" && state !== "held";

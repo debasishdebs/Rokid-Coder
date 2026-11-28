@@ -289,6 +289,8 @@ async function startDaemonUndoable(daemonOptions: DaemonOptions, undoOnFailure: 
     onStateChange: (key) => phoneV2?.onLauncherChange(key),
     // The phone's opt-in, read live; false until a phone says otherwise.
     bgReplies: () => phoneV2?.bgRepliesEnabled() === true,
+    // The phone's reply method, read live. Only a phone's follow-up asks, and the store exists by then.
+    replyMethod: () => phoneSettings.get().replyMethod,
     log: (event, meta) => logger.info(event, meta),
   });
   // Synchronous, inside the release: the session is busy before the Stop hook's

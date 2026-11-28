@@ -8,10 +8,24 @@ import path from "node:path";
 import { offerCliInstall, realCliInstallIo, resolveCli, type CliTool } from "./launcher/cli-install";
 import { applyWindowsGate } from "./launcher/windows-gate";
 import { claudeSessionsDir, findOwnedClaudeSession, sessionHasTranscript } from "./launcher/claude-sessions";
+import {
+  CHANNEL_READY_MS,
+  ChannelScreenWatcher,
+  prepareChannelLaunch,
+  readReplyMethod,
+  wantsChannel,
+  type ChannelLaunch,
+} from "./launcher/channel-launch";
 import { LauncherClient } from "./launcher/launcher-client";
 import { offerPairing } from "./launcher/pair-prompt";
 import { spawnPty, type PtyChild } from "./launcher/pty";
-import { launcherSocketPath, launcherSocketTrusted, probeStatus, type StatusProbe } from "./launcher/status-probe";
+import {
+  launcherConfigDir,
+  launcherSocketPath,
+  launcherSocketTrusted,
+  probeStatus,
+  type StatusProbe,
+} from "./launcher/status-probe";
 import { BellGate, KittyKeyboardTracker, ResumeHintWatcher, restoreTerminal, saveTerminal } from "./launcher/terminal";
 
 const UNREACHABLE = "Rokid-Coder: agentd isn't running — this session is not attached.";
@@ -133,6 +147,7 @@ const AGENTD_FRAMES: ReadonlySet<string> = new Set([
   "cancel_command",
   "compact_done",
   "prompt_submitted",
+  "channel_state",
 ]);
 
 /** One line from agentd as a frame of a known type, or undefined. */
@@ -269,12 +284,26 @@ async function runClaude(args: string[]): Promise<void> {
   }
   const kitty = new KittyKeyboardTracker();
   const bell = new BellGate();
+  const launcherId = randomUUID();
+  // The reply channel, when the phone's setting asks for it. Whatever goes wrong preparing it, the session
+  // still starts, on Screen.
+  let channel: ChannelLaunch | undefined;
+  let channelVerdict: "not_connected" | "blocked_banner" | "spawn_failed" | undefined;
+  let spawnArgs = args;
+  if (wantsChannel(args) && readReplyMethod(launcherConfigDir()) === "channel") {
+    try {
+      channel = prepareChannelLaunch({ configDir: launcherConfigDir(), args, launcherId });
+      spawnArgs = channel.args;
+    } catch {
+      channelVerdict = "spawn_failed";
+    }
+  }
   let child: PtyChild;
   try {
     if (process.stdin.isTTY && saved !== "failed") {
       process.stdin.setRawMode(true);
     }
-    child = spawnPty(file, args, {
+    child = spawnPty(file, spawnArgs, {
       cwd: process.cwd(),
       env: process.env,
       cols: process.stdout.columns || 80,
@@ -282,12 +311,14 @@ async function runClaude(args: string[]): Promise<void> {
     });
   } catch (error) {
     probe?.destroy();
+    channel?.cleanup();
     restoreTerminal(saved);
     process.stderr.write(`rk: could not start claude: ${errorMessage(error)}\n`);
     process.exit(127);
   }
 
   emergencyCleanup = () => {
+    channel?.cleanup();
     child.kill("SIGKILL");
     restoreTerminal(saved, kitty.restore());
   };
@@ -310,6 +341,16 @@ async function runClaude(args: string[]): Promise<void> {
   let killTimer: NodeJS.Timeout | undefined;
   let hardTimer: NodeJS.Timeout | undefined;
   let pollTimer: NodeJS.Timeout | undefined;
+  let channelTimer: NodeJS.Timeout | undefined;
+  let channelUp = false;
+  // The development-channel warning is accepted once, and only if it is seen.
+  const watcher = channel ? new ChannelScreenWatcher({ accept: () => child.write("\r") }) : undefined;
+  /** What agentd is told when the channel did not come up; sent again after a reconnect, which forgets it. */
+  const reportChannel = (): void => {
+    if (channelVerdict && !channelUp) {
+      link.send({ type: "channel_unavailable", reason: channelVerdict });
+    }
+  };
 
   /**
    * One line, after the terminal is restored, when the child's own "Resume this session with:" hint did
@@ -344,6 +385,8 @@ async function runClaude(args: string[]): Promise<void> {
     clearTimeout(killTimer);
     clearTimeout(hardTimer);
     clearTimeout(pollTimer);
+    clearTimeout(channelTimer);
+    channel?.cleanup();
     link.stop();
     if (sweepGroup) {
       // Whatever the child left in its process group dies with it.
@@ -423,9 +466,17 @@ async function runClaude(args: string[]): Promise<void> {
 
   const link: LauncherLink = new LauncherLink(
     socketPath,
-    { type: "launcher_hello", v: 1, launcherId: randomUUID(), provider: "claude", childPid: child.pid },
+    {
+      type: "launcher_hello",
+      v: 1,
+      launcherId,
+      provider: "claude",
+      childPid: child.pid,
+      ...(channel ? { channelToken: channel.token } : {}),
+    },
     {
       onUp: () => {
+        reportChannel();
         boundId = undefined;
         requestedId = undefined;
         askedId = undefined;
@@ -479,6 +530,9 @@ async function runClaude(args: string[]): Promise<void> {
               }
             }
             break;
+          case "channel_state":
+            channelUp = frame.state === "ready";
+            break;
           default:
             // type_command, cancel_command and compact_done
             client.onFrame(frame);
@@ -523,6 +577,15 @@ async function runClaude(args: string[]): Promise<void> {
     pollTimer = setTimeout(pollSession, everFound ? SESSION_POLL_SLOW_MS : SESSION_POLL_FAST_MS);
   };
   pollTimer = setTimeout(pollSession, SESSION_POLL_FAST_MS);
+  if (channel) {
+    // Ten seconds to show up; a server that connects later is still used, and clears this.
+    channelTimer = setTimeout(() => {
+      if (!channelUp) {
+        channelVerdict = watcher?.sawBlockedBanner ? "blocked_banner" : "not_connected";
+        reportChannel();
+      }
+    }, envMs("ROKID_RK_CHANNEL_READY_MS", CHANNEL_READY_MS));
+  }
 
   if (probe) {
     link.attach(probe);
@@ -544,6 +607,7 @@ async function runClaude(args: string[]): Promise<void> {
   };
   child.onData((chunk) => {
     kitty.push(chunk);
+    watcher?.push(chunk);
     resumeHint.push(chunk);
     refreshSessionId();
     process.stdout.write(bell.output(chunk));
