@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { LAUNCHER_SOCKET_NAME } from "./socket-name";
 import { CHANNEL_SERVER_NAME } from "./channel-server";
+import { ScreenModel } from "./screen-probe";
 
 /**
  * The `rk claude` side of the reply channel: whether the setting asks for it, the per-session MCP config
@@ -29,12 +30,76 @@ export function readReplyMethod(configDir: string): "screen" | "channel" {
   }
 }
 
-/** Headless runs ignore channels, and a version query starts no session. */
+// From `claude --help`. Options that take a value (required or optional) and so swallow the next word.
+const VALUE_OPTIONS = new Set([
+  "--agent", "--agents", "--append-system-prompt", "--autocompact", "--client-data-url", "--cloud", "-d", "--debug",
+  "--debug-file", "--effort", "--environment", "--fallback-model", "--from-pr", "--input-format", "--json-schema",
+  "--max-budget-usd", "--model", "-n", "--name", "--output-format", "--permission-mode", "--permission-prompts",
+  "--plugin-dir", "--plugin-url", "--prompt-suggestions", "--remote-control", "--remote-control-session-name-prefix",
+  "-r", "--resume", "--session-id", "--setting-sources", "--settings", "--system-prompt", "--system-prompt-snapshot",
+  "--teleport", "-w", "--worktree",
+]);
+// Variadic: they take every following word up to the next option.
+const VARIADIC_OPTIONS = new Set([
+  "--add-dir", "--allowedTools", "--allowed-tools", "--betas", "--disallowedTools", "--disallowed-tools", "--file",
+  "--mcp-config", "--tools",
+]);
+const FLAG_OPTIONS = new Set([
+  "--allow-dangerously-skip-permissions", "--ax-screen-reader", "--bg", "--background", "--bare", "--brief", "--chrome",
+  "-c", "--continue", "--dangerously-skip-permissions", "--desktop", "--disable-slash-commands",
+  "--exclude-dynamic-system-prompt-sections", "--fork-session", "--forward-subagent-text", "--ide",
+  "--include-hook-events", "--include-partial-messages", "--no-chrome", "--no-session-persistence",
+  "--replay-user-messages", "--restricted", "--safe-mode", "--strict-mcp-config", "--tmux", "--verbose",
+]);
+
+/**
+ * Headless runs ignore channels, a version query starts no session, and a Claude subcommand (`mcp`, `doctor`,
+ * `update`...) rejects the channel flags. So the flags go only on an interactive session: no positional word
+ * at all (`--resume x`, `--continue`, `--model m`), or a prompt. Anything not understood means no flags:
+ * Screen works, a broken command does not.
+ */
 export function wantsChannel(args: string[]): boolean {
   const end = args.indexOf("--");
   const scanned = end < 0 ? args : args.slice(0, end);
-  return !scanned.some((arg) => arg === "-p" || arg === "--print" || arg === "-v" || arg === "--version" || arg === "-h" || arg === "--help");
+  if (scanned.some((arg) => arg === "-p" || arg === "--print" || arg === "-v" || arg === "--version" || arg === "-h" || arg === "--help")) {
+    return false;
+  }
+  for (let i = 0; i < scanned.length; i++) {
+    const arg = scanned[i];
+    if (!arg.startsWith("-") || arg === "-") {
+      // The first positional word: a subcommand, or the prompt.
+      return !SUBCOMMANDS.has(arg);
+    }
+    const name = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+    if (name !== arg && (VALUE_OPTIONS.has(name) || VARIADIC_OPTIONS.has(name))) {
+      continue;
+    }
+    if (FLAG_OPTIONS.has(arg)) {
+      continue;
+    }
+    if (VARIADIC_OPTIONS.has(arg)) {
+      while (i + 1 < scanned.length && !scanned[i + 1].startsWith("-")) {
+        i++;
+      }
+      continue;
+    }
+    if (VALUE_OPTIONS.has(arg)) {
+      // Required or optional, it takes the next word unless that is an option (commander's rule).
+      if (i + 1 < scanned.length && !scanned[i + 1].startsWith("-")) {
+        i++;
+      }
+      continue;
+    }
+    return false; // an option this build does not know: cannot tell its value from a subcommand
+  }
+  return true;
 }
+
+const SUBCOMMANDS = new Set([
+  "agents", "attach", "auth", "auto-mode", "doctor", "gateway", "import", "install", "logs", "mcp", "plugin", "plugins",
+  "project", "respawn", "rm", "setup-token", "stop", "kill", "ultrareview", "update", "upgrade", "config", "migrate-installer",
+  "help",
+]);
 
 export interface ChannelLaunch {
   token: string;
@@ -133,6 +198,9 @@ export interface ScreenWatcherOptions {
   accept: () => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   now?: () => number;
+  /** The terminal's size, for the live screen model. */
+  cols?: number;
+  rows?: number;
 }
 
 /**
@@ -143,6 +211,9 @@ export interface ScreenWatcherOptions {
 export class ChannelScreenWatcher {
   private tail = "";
   private accepted = false;
+  /** An Enter is scheduled and not yet rechecked. */
+  private armed = false;
+  private readonly screen: ScreenModel;
   private blocked = false;
   private readonly startedAt: number;
   private readonly now: () => number;
@@ -152,6 +223,7 @@ export class ChannelScreenWatcher {
     this.now = options.now ?? Date.now;
     this.setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
     this.startedAt = this.now();
+    this.screen = new ScreenModel(options.cols ?? 80, options.rows ?? 24);
   }
 
   get acceptedWarning(): boolean {
@@ -170,15 +242,37 @@ export class ChannelScreenWatcher {
     if (!this.blocked && BLOCKED.test(this.tail)) {
       this.blocked = true;
     }
+    if (!this.accepted && this.now() - this.startedAt <= WARNING_WINDOW_MS) {
+      this.screen.push(chunk);
+    }
     if (
       !this.accepted &&
+      !this.armed &&
       this.now() - this.startedAt <= WARNING_WINDOW_MS &&
       this.tail.includes(WARNING_TITLE) &&
       this.tail.includes(WARNING_OPTION)
     ) {
-      this.accepted = true;
+      this.armed = true;
       this.tail = "";
-      this.setTimer(() => this.options.accept(), WARNING_ENTER_DELAY_MS);
+      this.setTimer(() => this.fire(), WARNING_ENTER_DELAY_MS);
     }
+  }
+
+  /**
+   * Right before Enter: the live screen must still show the warning title and its first option, and the
+   * window must not have passed. Text that merely contained both phrases (a resumed transcript) has been
+   * cleared or scrolled away by now; Enter then goes nowhere and watching goes on until the window ends.
+   */
+  private fire(): void {
+    this.armed = false;
+    if (this.accepted || this.now() - this.startedAt > WARNING_WINDOW_MS) {
+      return;
+    }
+    const live = squashScreen(this.screen.lines().join("\n"));
+    if (!live.includes(WARNING_TITLE) || !live.includes(WARNING_OPTION)) {
+      return;
+    }
+    this.accepted = true;
+    this.options.accept();
   }
 }

@@ -245,6 +245,46 @@ test("hub_accepts_the_channel_with_the_right_token_and_returns_results", async (
   });
 });
 
+test("a_replacement_channel_server_settles_the_reply_in_flight_as_not_sent", async (t) => {
+  await withHub(async ({ hub, sessionsDir }) => {
+    await boundLauncher(t, hub, sessionsDir);
+    const first = await channelConnection(hub);
+    await until(() => first.frames.find((f) => f.type === "channel_ok"), 3000, "first channel_ok");
+    const started = Date.now();
+    const sent = hub.channelSend(KEY, "cmd-r1", "reply");
+    await until(() => first.frames.find((f) => f.type === "reply"), 3000, "reply frame");
+    // Claude restarts its server: a second one says hello while the reply is still unanswered.
+    const second = await channelConnection(hub);
+    await until(() => second.frames.find((f) => f.type === "channel_ok"), 3000, "second channel_ok");
+    // Not a 5 s timeout with consumed:true behind it: an immediate not_sent the sender can act on.
+    assert.deepEqual(await sent, { ok: false, error: "not_sent" });
+    assert.ok(Date.now() - started < 2500, "settled at the replacement, not by the timeout");
+    assert.equal(hub.channelState(KEY), "ready");
+    const next = hub.channelSend(KEY, "cmd-r2", "again");
+    await until(() => second.frames.find((f) => f.type === "reply"), 3000, "reply goes to the new server");
+    second.send({ type: "reply_result", cmdId: "cmd-r2", ok: true });
+    assert.deepEqual(await next, { ok: true });
+  });
+});
+
+test("a_reply_whose_json_frame_exceeds_the_server_line_cap_is_refused_with_too_long", async (t) => {
+  await withHub(async ({ hub, sessionsDir }) => {
+    await boundLauncher(t, hub, sessionsDir);
+    const channel = await channelConnection(hub);
+    await until(() => channel.frames.find((f) => f.type === "channel_ok"), 3000, "channel_ok");
+    // 16 KiB of control characters is within the text cap and 96 KiB once JSON-escaped.
+    const text = "\u0001".repeat(16 * 1024);
+    assert.equal(Buffer.byteLength(text), 16 * 1024);
+    assert.deepEqual(await hub.channelSend(KEY, "cmd-big", text), { ok: false, error: "too_long" });
+    assert.equal(channel.frames.some((f) => f.type === "reply"), false, "nothing was written");
+    // A plain text of the same length still goes.
+    const ok = hub.channelSend(KEY, "cmd-fine", "x".repeat(16 * 1024));
+    await until(() => channel.frames.find((f) => f.type === "reply"), 3000, "fine reply");
+    channel.send({ type: "reply_result", cmdId: "cmd-fine", ok: true });
+    assert.deepEqual(await ok, { ok: true });
+  });
+});
+
 test("hub_rejects_a_wrong_token_and_a_launcher_without_a_channel", async (t) => {
   await withHub(async ({ hub, sessionsDir, events }) => {
     const launcher = await boundLauncher(t, hub, sessionsDir);

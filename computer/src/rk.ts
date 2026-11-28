@@ -344,7 +344,7 @@ async function runClaude(args: string[]): Promise<void> {
   let channelTimer: NodeJS.Timeout | undefined;
   let channelUp = false;
   // The development-channel warning is accepted once, and only if it is seen.
-  const watcher = channel ? new ChannelScreenWatcher({ accept: () => child.write("\r") }) : undefined;
+  const watcher = channel ? new ChannelScreenWatcher({ accept: () => child.write("\r"), cols: process.stdout.columns || 80, rows: process.stdout.rows || 24 }) : undefined;
   /** What agentd is told when the channel did not come up; sent again after a reconnect, which forgets it. */
   const reportChannel = (): void => {
     if (channelVerdict && !channelUp) {

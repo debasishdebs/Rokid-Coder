@@ -85,6 +85,15 @@ test("channel_flags_stay_clear_of_a_terminator_and_headless_runs_get_none", asyn
   assert.equal(wantsChannel(["--version"]), false);
   assert.equal(wantsChannel(["--", "-p"]), true, "after the terminator it is a prompt");
   assert.equal(wantsChannel(["--model", "x"]), true);
+  // Subcommands reject the channel flags ("unknown option"): no flags, Screen.
+  for (const sub of [["mcp", "list"], ["doctor"], ["update"], ["upgrade"], ["plugin", "list"], ["mcp", "add", "x", "--", "npx", "srv"], ["mcp", "get", "zz"], ["--model", "x", "mcp", "list"], ["--add-dir", "a", "--verbose", "doctor"], ["--resume", "abc", "--model=m", "update"]]) {
+    assert.equal(wantsChannel(sub), false, `subcommand: ${sub.join(" ")}`);
+  }
+  // Interactive sessions: no positional at all, or a prompt.
+  for (const ok of [[], ["--resume", "abc"], ["-r", "abc"], ["--continue"], ["-c"], ["--model", "x", "--permission-mode", "plan"], ["--resume"], ["fix the bug"], ["--model", "x", "fix the bug"], ["--add-dir", "a", "b", "--verbose"]]) {
+    assert.equal(wantsChannel(ok), true, `session: ${ok.join(" ")}`);
+  }
+  assert.equal(wantsChannel(["--brand-new-option", "mcp", "list"]), false, "an unknown option: unsure, so no flags");
   await withTempDir(async (dir) => {
     const serverFile = path.join(dir, "server.js");
     fs.writeFileSync(serverFile, "");
@@ -147,6 +156,42 @@ test("the_warning_screen_is_accepted_once_and_only_when_seen", async () => {
   late.push("Loading development channels I am using this for local development");
   assert.equal(late.acceptedWarning, false, "past the window nothing is pressed");
   assert.equal(squashScreen("\x1b[2K a\x1b[1;2H b\n c"), "abc");
+});
+
+test("the_warning_watcher_rechecks_the_live_screen_before_it_presses_enter", async () => {
+  const phrases = "Loading development channels\r\n❯ 1. I am using this for local development\r\n";
+  // A resumed transcript that merely contains both phrases, then the screen moves on within the 300 ms.
+  {
+    const pressed = [];
+    const timers = [];
+    const watcher = new ChannelScreenWatcher({ accept: () => pressed.push(1), setTimer: (fn) => timers.push(fn), now: () => 0 });
+    watcher.push(phrases);
+    assert.equal(timers.length, 1, "armed by the phrases");
+    watcher.push("\x1b[2J\x1b[H> an ordinary prompt\r\n");
+    timers.forEach((fn) => fn());
+    assert.deepEqual(pressed, [], "the warning is no longer on screen: no Enter");
+    assert.equal(watcher.acceptedWarning, false);
+    // The real warning then arrives, and is accepted exactly once.
+    watcher.push(phrases);
+    assert.equal(timers.length, 2);
+    timers[1]();
+    timers[1]();
+    assert.equal(pressed.length, 1);
+    assert.equal(watcher.acceptedWarning, true);
+    watcher.push(phrases);
+    assert.equal(timers.length, 2, "never armed again after the first accept");
+  }
+  // The window passing between the match and the Enter drops it.
+  {
+    const pressed = [];
+    const timers = [];
+    let now = 0;
+    const watcher = new ChannelScreenWatcher({ accept: () => pressed.push(1), setTimer: (fn) => timers.push(fn), now: () => now });
+    watcher.push(phrases);
+    now = 31_000;
+    timers[0]();
+    assert.deepEqual(pressed, []);
+  }
 });
 
 test("rk_reports_the_verdict_the_hub_logs_ready_not_connected_and_spawn_failed", async (t) => {

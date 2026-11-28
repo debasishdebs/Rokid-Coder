@@ -76,6 +76,8 @@ export type ChannelState = "none" | "ready" | "unavailable";
 const CHANNEL_REASONS: ReadonlySet<string> = new Set<ChannelReason>(["not_connected", "blocked_banner", "spawn_failed"]);
 /** The most text one channel reply may carry, as for a pasted reply. */
 export const MAX_CHANNEL_TEXT_BYTES = 16 * 1024;
+/** The channel server's own cap on one line (channel-server.ts MAX_FRAME_BYTES); a longer line is dropped unanswered. */
+export const MAX_CHANNEL_FRAME_BYTES = 64 * 1024;
 /** The channel server answers at once (it only writes a line); this is how long agentd waits for it. */
 export const CHANNEL_RESULT_MS = 5000;
 const CHANNEL_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
@@ -398,6 +400,11 @@ export class LauncherHub {
       return Promise.resolve({ ok: false, error: "busy" });
     }
     if (Buffer.byteLength(text) > MAX_CHANNEL_TEXT_BYTES) {
+      return Promise.resolve({ ok: false, error: "too_long" });
+    }
+    // The channel server ignores a line over MAX_CHANNEL_FRAME_BYTES, and JSON escaping (control characters
+    // become six bytes) can push a text under the cap past it: refuse here, with an answer, not by silence.
+    if (Buffer.byteLength(`${JSON.stringify({ type: "reply", cmdId, text })}\n`) > MAX_CHANNEL_FRAME_BYTES) {
       return Promise.resolve({ ok: false, error: "too_long" });
     }
     return new Promise((resolve) => {
@@ -1034,6 +1041,13 @@ export class LauncherHub {
     const previous = owner.channel;
     if (previous && !previous.closed) {
       // Claude restarted its server (/mcp reconnect): the newest connection with the token is the live one.
+      // A reply in flight on the old server is settled here, because clearing channelOwner below stops
+      // drop() from doing it. Same answer as when a server disconnects: not_sent, consumed false, so the
+      // sender may use Screen. The old server was shut down by Claude (that is why a new one is here), so
+      // the frame almost surely never reached Claude; the residual risk, a frame it pushed an instant
+      // before, is the same one a server disconnect has, and a duplicate is preferred to a lost reply
+      // with no error. Waiting 5 s for a timeout would report consumed:true and lose the reply.
+      this.settleChannelPending(owner, "not_sent");
       previous.channelOwner = undefined;
       this.drop(previous, "channel_replaced");
     }
