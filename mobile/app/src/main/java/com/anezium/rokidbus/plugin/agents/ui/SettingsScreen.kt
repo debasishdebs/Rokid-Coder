@@ -42,6 +42,7 @@ import com.anezium.rokidbus.plugin.agents.ProviderConnectionState
 import com.anezium.rokidbus.plugin.agents.SoundChoice
 import com.anezium.rokidbus.plugin.agents.SoundSlot
 import com.anezium.rokidbus.plugin.agents.TempMode
+import com.anezium.rokidbus.plugin.agents.ReplyMethod
 import com.anezium.rokidbus.plugin.agents.displayText
 import com.anezium.rokidbus.plugin.agents.ui.theme.AgentsColors
 
@@ -59,6 +60,10 @@ internal object SettingsCopy {
         "Plugin mode (claude + /rokid:on): no compact or model change from the glasses; " +
             "replies only while the session waits."
     const val LAUNCHER_LIMITS = "Launcher mode (rk claude): everything, including after the wait."
+
+    const val REPLY_METHOD_TITLE = "Reply method"
+    const val REPLY_METHOD_HINT = "Channel needs Claude Code's channels feature on your account"
+    const val REPLY_METHOD_NOTE = "Applies to the next rk claude session"
 
     const val BG_REPLIES_TITLE = "Replies while background work runs"
     const val BG_REPLIES_WARNING =
@@ -481,6 +486,12 @@ private fun ApprovalCard(state: SettingsUiState, actions: SettingsActions) {
             { actions.onAlerts { copy(defaultCodex = DEFAULT_MODE_CHOICES[it]) } }, tag = "default_codex",
         )
         NoticeText("The mode new sessions start in. Approve-all is never a default; you turn it on per session, on the glasses.")
+        ChoiceRow(
+            SettingsCopy.REPLY_METHOD_TITLE, listOf("Screen", "Official channel"),
+            ReplyMethod.values().indexOf(state.alerts.replyMethod),
+            { actions.onAlerts { copy(replyMethod = ReplyMethod.values()[it]) } }, tag = "reply_method",
+        )
+        NoticeText("${SettingsCopy.REPLY_METHOD_HINT}. ${SettingsCopy.REPLY_METHOD_NOTE}.", tag = "reply_method_hint")
         SecondaryAction(
             SettingsCopy.REVOKE_ALL,
             { revokeSent = true; actions.onRevokeAll() },

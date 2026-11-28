@@ -28,6 +28,8 @@ data class AlertSettings(
     val quiet: Boolean = false,
     /** Experimental: agentd may type a reply into the terminal while background subagents run. Off until the wearer turns it on. */
     val bgReplies: Boolean = false,
+    /** How a reply from the glasses reaches Claude Code: on the computer screen, or through the official channel. */
+    val replyMethod: ReplyMethod = ReplyMethod.SCREEN,
     /** What each alert state sounds like on the phone (U19). Kept on the phone: never sent to agentd. */
     val sounds: SoundPrefs = SoundPrefs(),
 ) {
@@ -63,7 +65,7 @@ data class AlertSettings(
     ): List<String> {
         val v = validated()
         return listOf(
-            AgentdProtocolCodec.settingsSync(v.timings(), v.waitLimitMs, newMsgId(), pairingTtlDays, v.bgReplies),
+            AgentdProtocolCodec.settingsSync(v.timings(), v.waitLimitMs, newMsgId(), pairingTtlDays, v.bgReplies, v.replyMethod),
             AgentdProtocolCodec.defaultsSet(v.defaultClaude, v.defaultCodex, newMsgId()),
         )
     }
@@ -82,6 +84,7 @@ data class AlertSettings(
             .put("defaultClaude", v.defaultClaude.wire)
             .put("defaultCodex", v.defaultCodex.wire)
             .put("bgReplies", v.bgReplies)
+            .put("replyMethod", v.replyMethod.wire)
         for (slot in SoundSlot.values()) json.put(slot.key, v.sounds[slot].wire)
         return json.toString()
     }
@@ -125,6 +128,8 @@ data class AlertSettings(
                 quiet = quiet,
                 // Only a stored true counts; an old save has no key and reads false.
                 bgReplies = json.optBoolean("bgReplies", false),
+                // Absent or unknown reads as screen.
+                replyMethod = ReplyMethod.fromWire(json.optString("replyMethod", "")),
                 sounds = sounds,
             ).validated()
         }
@@ -149,3 +154,13 @@ data class AlertSettings(
 
 /** Ask or Accept edits only: approve-all is a per-session choice the wearer confirms, never a default. */
 private fun TempMode.asDefault(): TempMode = if (this == TempMode.APPROVE_ALL) TempMode.ASK else this
+
+/** Applies to the next `rk claude` session. Anything but "channel" is [SCREEN]. */
+enum class ReplyMethod(val wire: String) {
+    SCREEN("screen"),
+    CHANNEL("channel");
+
+    companion object {
+        fun fromWire(raw: String?): ReplyMethod = values().firstOrNull { it.wire == raw } ?: SCREEN
+    }
+}

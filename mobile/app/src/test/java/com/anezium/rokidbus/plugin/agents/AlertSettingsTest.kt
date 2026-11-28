@@ -107,6 +107,35 @@ class AlertSettingsTest {
     }
 
     @Test
+    fun reply_method_defaults_to_screen_and_survives_a_save() {
+        assertEquals(ReplyMethod.SCREEN, AlertSettings().replyMethod)
+        assertEquals(ReplyMethod.SCREEN, AlertSettings.fromJson(null).replyMethod)
+        // An old save has no such key.
+        assertEquals(ReplyMethod.SCREEN, AlertSettings.fromJson("""{"waitLimitMs":900000}""").replyMethod)
+        val channel = AlertSettings(replyMethod = ReplyMethod.CHANNEL, waitLimitMs = 900_000)
+        val back = AlertSettings.fromJson(channel.toJson())
+        assertEquals(ReplyMethod.CHANNEL, back.replyMethod)
+        assertEquals(900_000L, back.waitLimitMs)
+        assertEquals(ReplyMethod.SCREEN, AlertSettings.fromJson(AlertSettings().toJson()).replyMethod)
+    }
+
+    @Test
+    fun an_unknown_reply_method_reads_as_screen() {
+        assertEquals(ReplyMethod.SCREEN, AlertSettings.fromJson("""{"replyMethod":"carrier-pigeon"}""").replyMethod)
+        assertEquals(ReplyMethod.SCREEN, AlertSettings.fromJson("""{"replyMethod":7}""").replyMethod)
+        assertEquals(ReplyMethod.SCREEN, ReplyMethod.fromWire(null))
+    }
+
+    @Test
+    fun the_sync_frame_carries_the_reply_method_every_time() {
+        val screen = JSONObject(AlertSettings().syncFrames { "m" }.first())
+        assertEquals("screen", screen.getString("replyMethod"))
+        assertEquals("channel", JSONObject(AlertSettings(replyMethod = ReplyMethod.CHANNEL).syncFrames { "m" }.first()).getString("replyMethod"))
+        // It is not a defaults_set field.
+        assertFalse(JSONObject(AlertSettings(replyMethod = ReplyMethod.CHANNEL).syncFrames { "m" }[1]).has("replyMethod"))
+    }
+
+    @Test
     fun approve_all_never_a_default() {
         val v = AlertSettings(defaultClaude = TempMode.APPROVE_ALL, defaultCodex = TempMode.ACCEPT_EDITS).validated()
         assertEquals(TempMode.ASK, v.defaultClaude)
@@ -186,6 +215,7 @@ class AlertSettingsTest {
             defaultClaude = TempMode.fromWire(modes.getString("claude"))!!,
             defaultCodex = TempMode.fromWire(modes.getString("codex"))!!,
             bgReplies = sync.getBoolean("bgReplies"),
+            replyMethod = ReplyMethod.fromWire(sync.getString("replyMethod")),
         )
         val ids = ArrayDeque(listOf("id-1", "id-2"))
         val (syncLine, defaultsLine) = settings.syncFrames { ids.removeFirst() }
