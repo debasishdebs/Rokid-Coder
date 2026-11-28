@@ -549,6 +549,14 @@ class AgentdProtocolV2Test {
     }
 
     @Test
+    fun settings_sync_always_carries_the_reply_method() {
+        val timings = AlertTimings(30_000, 8_000, 5_000, listOf(5_000), 300_000)
+        assertEquals("screen", JSONObject(AgentdProtocolCodec.settingsSync(timings, 1_800_000, MSG_ID)).getString("replyMethod"))
+        val channel = AgentdProtocolCodec.settingsSync(timings, 1_800_000, MSG_ID, replyMethod = ReplyMethod.CHANNEL)
+        assertEquals("channel", JSONObject(channel).getString("replyMethod"))
+    }
+
+    @Test
     fun every_phone_to_agent_builder_matches_its_fixture() {
         fun f(type: String) = toAgent.getJSONObject(type)
         val claude = f("followup").getString("sessionKey")
@@ -625,6 +633,7 @@ class AgentdProtocolV2Test {
                 f("settings_sync").getLong("waitLimitMs"),
                 MSG_ID,
                 bgReplies = f("settings_sync").getBoolean("bgReplies"),
+                replyMethod = ReplyMethod.fromWire(f("settings_sync").getString("replyMethod")),
             ),
             "models_request" to AgentdProtocolCodec.modelsRequest(codex),
         )

@@ -556,7 +556,7 @@ class AgentdProtocolCodec {
         }
 
         /** The thresholds, the wait limit and the days a pairing may go unused that the phone owns; agentd derives the alert expiry from the limit. */
-        fun settingsSync(timings: AlertTimings, waitLimitMs: Long, msgId: String, pairingTtlDays: Int = 14, bgReplies: Boolean = false): String =
+        fun settingsSync(timings: AlertTimings, waitLimitMs: Long, msgId: String, pairingTtlDays: Int = 14, bgReplies: Boolean = false, replyMethod: ReplyMethod = ReplyMethod.SCREEN): String =
             steering("settings_sync", msgId)
                 .put(
                     "timings",
@@ -570,6 +570,7 @@ class AgentdProtocolCodec {
                 .put("waitLimitMs", waitLimitMs)
                 .put("pairingTtlDays", pairingTtlDays)
                 .put("bgReplies", bgReplies)
+                .put("replyMethod", replyMethod.wire)
                 .toString()
 
         fun modelsRequest(sessionKey: String): String =

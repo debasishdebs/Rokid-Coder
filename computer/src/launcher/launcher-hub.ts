@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   chmodSync,
   closeSync,
@@ -68,7 +68,19 @@ export interface TypeCommand {
  * `too_long` is agentd's own: the command would not fit in one frame, so it
  * was never sent. It is a hard failure, never worth retrying.
  */
-export type SendError = CommandError | "too_long";
+export type SendError = CommandError | "too_long" | "channel_unavailable";
+
+/** Why a session's reply channel is not usable, as `rk` classes it. */
+export type ChannelReason = "not_connected" | "blocked_banner" | "spawn_failed";
+export type ChannelState = "none" | "ready" | "unavailable";
+const CHANNEL_REASONS: ReadonlySet<string> = new Set<ChannelReason>(["not_connected", "blocked_banner", "spawn_failed"]);
+/** The most text one channel reply may carry, as for a pasted reply. */
+export const MAX_CHANNEL_TEXT_BYTES = 16 * 1024;
+/** The channel server's own cap on one line (channel-server.ts MAX_FRAME_BYTES); a longer line is dropped unanswered. */
+export const MAX_CHANNEL_FRAME_BYTES = 64 * 1024;
+/** The channel server answers at once (it only writes a line); this is how long agentd waits for it. */
+export const CHANNEL_RESULT_MS = 5000;
+const CHANNEL_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
 
 export type WriteCheckPhase = "paste" | "enter";
 
@@ -159,6 +171,8 @@ interface Hello {
   launcherId: string;
   provider: AgentProvider;
   childPid: number;
+  /** Set when this launcher started Claude with the reply channel; its channel server proves itself with it. */
+  channelToken?: string;
 }
 
 interface Pending {
@@ -188,6 +202,14 @@ interface Connection {
   /** The launcher's last report of what its screen shows of the prompt box, and when agentd received it. */
   box?: ScreenBox;
   boxAt?: number;
+  /** The launcher's channel server, once it has shown the token. */
+  channel?: Connection;
+  /** Set on a channel server's own connection: the launcher connection it belongs to. */
+  channelOwner?: Connection;
+  /** `rk` said the channel did not come up (or it came up and went): replies take Screen until it connects again. */
+  channelUnavailable?: boolean;
+  /** The one reply in flight to the channel server, and who waits for its result. */
+  channelPending?: Pending;
   closed: boolean;
 }
 
@@ -345,6 +367,62 @@ export class LauncherHub {
       connection.pending = { cmdId: frame.cmdId, resolve };
       connection.lastCmdId = frame.cmdId;
       this.write(connection, frame);
+    });
+  }
+
+  /**
+   * The session's reply channel: "none" when its launcher started none (or has not been heard about it
+   * yet), "ready" while the channel server is connected, "unavailable" when `rk` reported it never came up
+   * or it went away.
+   */
+  channelState(key: SessionKey): ChannelState {
+    const connection = this.byKey.get(key);
+    if (!connection || connection.closed) {
+      return "none";
+    }
+    if (connection.channel && !connection.channel.closed) {
+      return "ready";
+    }
+    return connection.channelUnavailable ? "unavailable" : "none";
+  }
+
+  /**
+   * One reply to the session's channel server. The caller has already decided the session may take it;
+   * this only delivers. `channel_unavailable` means nothing was sent.
+   */
+  channelSend(key: SessionKey, cmdId: string, text: string): Promise<CommandResult> {
+    const connection = this.byKey.get(key);
+    const channel = connection?.channel;
+    if (!connection || connection.closed || !channel || channel.closed) {
+      return Promise.resolve({ ok: false, error: "channel_unavailable" });
+    }
+    if (connection.channelPending) {
+      return Promise.resolve({ ok: false, error: "busy" });
+    }
+    if (Buffer.byteLength(text) > MAX_CHANNEL_TEXT_BYTES) {
+      return Promise.resolve({ ok: false, error: "too_long" });
+    }
+    // The channel server ignores a line over MAX_CHANNEL_FRAME_BYTES, and JSON escaping (control characters
+    // become six bytes) can push a text under the cap past it: refuse here, with an answer, not by silence.
+    if (Buffer.byteLength(`${JSON.stringify({ type: "reply", cmdId, text })}\n`) > MAX_CHANNEL_FRAME_BYTES) {
+      return Promise.resolve({ ok: false, error: "too_long" });
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (connection.channelPending?.cmdId === cmdId) {
+          connection.channelPending = undefined;
+          // Whether the server pushed it is not known: the caller treats the reply as spent.
+          resolve({ ok: false, error: "timeout" });
+        }
+      }, CHANNEL_RESULT_MS);
+      connection.channelPending = {
+        cmdId,
+        resolve: (result) => {
+          clearTimeout(timer);
+          resolve(result);
+        },
+      };
+      this.write(channel, { type: "reply", cmdId, text });
     });
   }
 
@@ -617,7 +695,13 @@ export class LauncherHub {
       return "bad_frame";
     }
     const frame = parsed as Frame;
+    if (connection.channelOwner) {
+      return this.onChannelFrame(connection, frame);
+    }
     if (!connection.hello) {
+      if (frame.type === "channel_hello") {
+        return this.onChannelHello(connection, frame);
+      }
       if (frame.type === "arm_pairing") {
         return this.onArmPairing(connection, frame);
       }
@@ -640,6 +724,20 @@ export class LauncherHub {
       return frame.type === "launcher_hello" ? this.onHello(connection, frame) : "hello_expected";
     }
     switch (frame.type) {
+      case "channel_unavailable":
+        if (
+          !hasShape(frame, ["type", "reason"]) ||
+          typeof frame.reason !== "string" ||
+          !CHANNEL_REASONS.has(frame.reason)
+        ) {
+          return "bad_frame";
+        }
+        // A channel that is connected is the better evidence; a late report must not undo it.
+        if (!connection.channel || connection.channel.closed) {
+          connection.channelUnavailable = true;
+          this.options.logger.info("channel_unavailable", { reason: frame.reason });
+        }
+        return undefined;
       case "launcher_bind":
         if (
           !hasShape(frame, ["type", "sessionId"], ["uncertain"]) ||
@@ -878,13 +976,19 @@ export class LauncherHub {
 
   private onHello(connection: Connection, frame: Frame): string | undefined {
     if (
-      !hasShape(frame, ["type", "v", "launcherId", "provider", "childPid"]) ||
+      !hasShape(frame, ["type", "v", "launcherId", "provider", "childPid"], ["channelToken"]) ||
       frame.v !== 1 ||
       typeof frame.launcherId !== "string" ||
       !LAUNCHER_ID.test(frame.launcherId) ||
       (frame.provider !== "claude" && frame.provider !== "codex") ||
-      !isChildPid(frame.childPid)
+      !isChildPid(frame.childPid) ||
+      (frame.channelToken !== undefined &&
+        (frame.provider !== "claude" || typeof frame.channelToken !== "string" || !CHANNEL_TOKEN.test(frame.channelToken)))
     ) {
+      return "bad_hello";
+    }
+    const channelToken = frame.channelToken as string | undefined;
+    if (channelToken !== undefined && this.launcherByToken(channelToken)) {
       return "bad_hello";
     }
     const holder = this.byLauncherId.get(frame.launcherId);
@@ -893,8 +997,87 @@ export class LauncherHub {
     }
     clearTimeout(connection.helloTimer);
     connection.helloTimer = undefined;
-    connection.hello = { launcherId: frame.launcherId, provider: frame.provider, childPid: frame.childPid };
+    connection.hello = {
+      launcherId: frame.launcherId,
+      provider: frame.provider,
+      childPid: frame.childPid,
+      ...(channelToken !== undefined ? { channelToken } : {}),
+    };
     this.byLauncherId.set(frame.launcherId, connection);
+    if (channelToken !== undefined) {
+      this.options.logger.info("channel_start", {});
+    }
+    return undefined;
+  }
+
+  /** The launcher that started Claude with this token, compared in constant time. */
+  private launcherByToken(token: string): Connection | undefined {
+    const digest = createHash("sha256").update(token).digest();
+    for (const candidate of this.connections) {
+      const held = candidate.hello?.channelToken;
+      if (
+        !candidate.closed &&
+        held !== undefined &&
+        timingSafeEqual(createHash("sha256").update(held).digest(), digest)
+      ) {
+        return candidate;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * A channel server's first frame. A token no launcher holds, or a second server for a launcher that
+   * already has one, closes the connection; nothing is said back.
+   */
+  private onChannelHello(connection: Connection, frame: Frame): string | undefined {
+    if (!hasShape(frame, ["type", "v", "token"]) || frame.v !== 1 || typeof frame.token !== "string") {
+      return "bad_frame";
+    }
+    const owner = this.launcherByToken(frame.token);
+    if (!owner) {
+      return "bad_channel_token";
+    }
+    const previous = owner.channel;
+    if (previous && !previous.closed) {
+      // Claude restarted its server (/mcp reconnect): the newest connection with the token is the live one.
+      // A reply in flight on the old server is settled here, because clearing channelOwner below stops
+      // drop() from doing it. Same answer as when a server disconnects, and as the 5 s timeout: "timeout",
+      // which the router spends (consumed:true). The reply was already written to the old server, which may
+      // have pushed it to Claude before its reply_result got here; letting the phone retry would then
+      // duplicate it. A lost reply is accepted over a duplicate, so it is settled now rather than after 5 s.
+      this.settleChannelPending(owner, "timeout");
+      previous.channelOwner = undefined;
+      this.drop(previous, "channel_replaced");
+    }
+    clearTimeout(connection.helloTimer);
+    connection.helloTimer = undefined;
+    connection.channelOwner = owner;
+    owner.channel = connection;
+    owner.channelUnavailable = false;
+    this.write(connection, { type: "channel_ok" });
+    this.write(owner, { type: "channel_state", state: "ready" });
+    this.options.logger.info("channel_ready", {});
+    return undefined;
+  }
+
+  private onChannelFrame(connection: Connection, frame: Frame): string | undefined {
+    if (
+      frame.type !== "reply_result" ||
+      !hasShape(frame, ["type", "cmdId", "ok"], ["error"]) ||
+      typeof frame.cmdId !== "string" ||
+      !CMD_ID.test(frame.cmdId) ||
+      typeof frame.ok !== "boolean" ||
+      (frame.ok ? frame.error !== undefined : frame.error !== "not_sent")
+    ) {
+      return "bad_frame";
+    }
+    const owner = connection.channelOwner;
+    const pending = owner?.channelPending;
+    if (owner && pending?.cmdId === frame.cmdId) {
+      owner.channelPending = undefined;
+      pending.resolve(frame.ok ? { ok: true } : { ok: false, error: "not_sent" });
+    }
     return undefined;
   }
 
@@ -1213,8 +1396,32 @@ export class LauncherHub {
     if (connection.hello && this.byLauncherId.get(connection.hello.launcherId) === connection) {
       this.byLauncherId.delete(connection.hello.launcherId);
     }
+    const owner = connection.channelOwner;
+    if (owner && owner.channel === connection) {
+      // The channel server went away; it reconnects itself while Claude lives.
+      owner.channel = undefined;
+      owner.channelUnavailable = true;
+      // A reply in flight was already written; the server may have pushed it before it went away. Settled as
+      // a timeout is (consumed:true): a lost reply is accepted over a duplicate on retry.
+      this.settleChannelPending(owner, "timeout");
+      this.options.logger.info("channel_unavailable", { reason: "not_connected" });
+    }
+    if (connection.channel) {
+      connection.channel.channelOwner = undefined;
+      this.drop(connection.channel, "launcher_closed");
+      connection.channel = undefined;
+    }
+    this.settleChannelPending(connection, "exited");
     this.unbind(connection, { error: "exited", notify: false, demote: true });
     this.answerAsked(connection);
+  }
+
+  private settleChannelPending(connection: Connection, error: SendError): void {
+    const pending = connection.channelPending;
+    if (pending) {
+      connection.channelPending = undefined;
+      pending.resolve({ ok: false, error });
+    }
   }
 
   private write(connection: Connection, frame: object): void {

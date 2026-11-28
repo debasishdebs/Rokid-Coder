@@ -178,7 +178,16 @@ function runLine(text) {
   }
 }
 
+// FAKE_CHANNEL_WARNING=1: the development-channel warning screen, as real Claude words it, open at start. An Enter
+// closes it ("channel warning accepted") and is not a prompt submit.
+let warningOpen = env.FAKE_CHANNEL_WARNING === "1";
+
 function submit() {
+  if (warningOpen) {
+    warningOpen = false;
+    out("channel warning accepted\r\n");
+    return;
+  }
   if (state.dialogOpen) {
     const model = pendingModel;
     state.dialogOpen = false;
@@ -298,5 +307,12 @@ setTimeout(() => {
   raw("\x1b[?25l\x1b[?2004h");
   // FAKE_TUI_MODES=1: the rest a full-screen TUI turns on, as real Claude does (R162).
   if (env.FAKE_TUI_MODES === "1") raw("\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[>1u");
+  if (warningOpen) {
+    out(
+      "WARNING: Loading development channels\r\n\r\n--dangerously-load-development-channels is for local channel development\r\n" +
+        "only. Do not use this option to run channels you have downloaded off the\r\ninternet.\r\n\r\n" +
+        "Channels: server:rokid-reply\r\n\r\n\x1b[36m❯ 1. I am using this for local development\x1b[0m\r\n  2. Exit\r\n",
+    );
+  }
   out("fake-claude ready\r\n");
 }, Number(env.FAKE_SESSION_DELAY_MS) || 0);

@@ -14,6 +14,8 @@ export function sessionKeyOf(provider: AgentProvider, id: string): SessionKey {
 
 export type TempMode = "ask" | "acceptEdits" | "approveAll";
 export type DefaultMode = "ask" | "acceptEdits";
+/** How a glasses reply reaches a launcher-bound Claude: typed into the prompt box, or pushed over a channel. */
+export type ReplyMethod = "screen" | "channel";
 
 /**
  * The alert thresholds the phone owns. There is no expiry here: an alert lives
@@ -355,6 +357,11 @@ export interface SettingsSyncFrame {
    * rejects the frame.
    */
   bgReplies?: boolean;
+  /**
+   * Additive and optional: how replies reach `rk claude` sessions started from now on. A value that is
+   * not "screen" or "channel" is dropped and the stored one stays; the rest of the frame still applies.
+   */
+  replyMethod?: ReplyMethod;
   msgId: string;
 }
 

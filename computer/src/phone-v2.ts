@@ -28,6 +28,7 @@ import {
   PhoneSettingsStore,
   type PhoneSettings,
   parseDefaultModes,
+  parseReplyMethod,
   parseTimings,
   parsePairingTtlDays,
   parseWaitLimitMs,
@@ -964,11 +965,14 @@ export class PhoneV2 {
       this.ack(channel, msgId, "rejected", "bad_settings");
       return;
     }
+    // Unlike pairingTtlDays, an unknown value does not refuse the frame: it is dropped and the stored one stays.
+    const replyMethod = parseReplyMethod(frame.replyMethod);
     try {
       this.deps.settings.update({
         timings: parsedTimings,
         waitLimitMs,
         ...(pairingTtlDays === undefined ? {} : { pairingTtlDays }),
+        ...(replyMethod === undefined ? {} : { replyMethod }),
       });
     } catch {
       this.ack(channel, msgId, "rejected", "state_unwritable");

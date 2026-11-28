@@ -10,6 +10,8 @@
     "app/runtime/node-version.txt",
     "app/dist/cli.js",
     "app/dist/rk.js",
+    "app/dist/launcher/channel-server.js",
+    "app/dist/launcher/channel-launch.js",
     "app/dist/hook-forward.js",
     "app/dist/selfcheck.js",
     "app/dist/version.js",

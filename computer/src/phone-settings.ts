@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DEFAULT_WAIT_LIMIT_SEC } from "./config";
-import type { AlertTimings, DefaultMode } from "./protocol-v2";
+import type { AlertTimings, DefaultMode, ReplyMethod } from "./protocol-v2";
 import { MAX_WAIT_LIMIT_MS } from "./stop-wait";
 import { DEFAULT_PAIRING_TTL_DAYS } from "./tls";
 import type { Logger } from "./types";
@@ -26,6 +26,8 @@ export interface PhoneSettings {
   defaultModes: DefaultModes;
   /** Days a phone pairing may go unused before the phone must pair again. */
   pairingTtlDays: number;
+  /** Read by `rk claude` when it starts a session; "screen" until the phone says "channel". */
+  replyMethod: ReplyMethod;
 }
 
 const FILE_VERSION = 1;
@@ -90,6 +92,11 @@ export function parsePairingTtlDays(value: unknown): number | undefined {
     : undefined;
 }
 
+/** "screen" or "channel"; anything else is not a setting. */
+export function parseReplyMethod(value: unknown): ReplyMethod | undefined {
+  return value === "screen" || value === "channel" ? value : undefined;
+}
+
 export function parseDefaultModes(value: unknown): DefaultModes | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
@@ -119,6 +126,7 @@ export class PhoneSettingsStore {
       waitLimitMs: this.current.waitLimitMs,
       defaultModes: { ...this.current.defaultModes },
       pairingTtlDays: this.current.pairingTtlDays,
+      replyMethod: this.current.replyMethod,
     };
   }
 
@@ -135,6 +143,7 @@ export class PhoneSettingsStore {
       waitLimitMs: (waitLimitSec ?? DEFAULT_WAIT_LIMIT_SEC) * 1000,
       defaultModes: { claude: "ask", codex: "ask" },
       pairingTtlDays: DEFAULT_PAIRING_TTL_DAYS,
+      replyMethod: "screen",
     };
     let parsed: Record<string, unknown> | undefined;
     try {
@@ -158,6 +167,7 @@ export class PhoneSettingsStore {
       defaultModes: parseDefaultModes(parsed.defaultModes) ?? defaults.defaultModes,
       // Absent from files written before the setting existed.
       pairingTtlDays: parsePairingTtlDays(parsed.pairingTtlDays) ?? defaults.pairingTtlDays,
+      replyMethod: parseReplyMethod(parsed.replyMethod) ?? defaults.replyMethod,
     };
   }
 
