@@ -291,6 +291,39 @@ test("a_reply_sent_after_the_channel_went_away_does_not_overtake_one_still_waiti
   assert.deepEqual(await second, { ok: true });
 });
 
+test("a_reply_sent_after_the_channel_came_back_does_not_overtake_a_screen_reply_still_waiting", async () => {
+  // "one" took Screen while the channel was unavailable and waits for idle. The channel returns; "two" must
+  // not be pushed ahead of it.
+  const { port, router, finishTyped, state, file } = setup({ channel: "unavailable", status: "busy" });
+  const first = router.followup(KEY, "one", notHeld);
+  await settle(40);
+  state.channel = "ready";
+  const second = router.followup(KEY, "two", notHeld);
+  await settle(40);
+  assert.deepEqual(port.pushed, [], "two waits for one");
+  file.status = "idle";
+  file.statusUpdatedAt = Date.now() - 60_000;
+  await finishTyped();
+  assert.equal(port.typed[0].text, "one");
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await second, { ok: true });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["two"]);
+});
+
+test("a_reply_whose_wait_ran_out_in_line_is_refused_unsent_even_when_the_channel_is_gone", async () => {
+  const { port, router, file } = setup({ channel: "unavailable", status: "busy" });
+  const first = router.followup(KEY, "one", notHeld);
+  const second = router.followup(KEY, "two", notHeld);
+  assert.deepEqual(await first, { ok: false, error: "busy" });
+  // The session turns idle only now: "two" has used up its own wait while "one" held the line.
+  file.status = "idle";
+  file.statusUpdatedAt = Date.now() - 60_000;
+  await settle(100);
+  assert.deepEqual(port.typed, [], "nothing is typed for the expired reply");
+  assert.deepEqual(await second, { ok: false, error: "busy" });
+  assert.deepEqual(port.pushed, []);
+});
+
 test("the_channel_queue_is_capped_per_session_and_the_excess_fails_busy_at_once", async () => {
   const { port, router, flags } = setup({ channel: "ready" });
   flags.asking = true;

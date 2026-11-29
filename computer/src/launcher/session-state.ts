@@ -1402,9 +1402,10 @@ export class LauncherRouter {
     // changed later is for the next session; a session without a channel always uses Screen. Counts and
     // classes only, never the text.
     const channel = this.port.channelState?.(key) ?? "none";
-    // A reply that arrives while others wait in line joins the line whatever the channel says now, or it
-    // would overtake them: the channel can go away while an earlier reply waits for a dialog.
-    if (channel === "ready" || (this.channelDepth.get(key) ?? 0) > 0) {
+    // A session that has a channel keeps all its replies in one line, whichever route each takes: the channel
+    // can go away and come back while an earlier reply waits, and a reply must not overtake it. A session
+    // without one has a fixed route and needs no line unless one is already running.
+    if (channel !== "none" || (this.channelDepth.get(key) ?? 0) > 0) {
       if (channel === "ready") {
         this.log?.("reply_route", { session: key, route: "channel" });
       }
@@ -1412,7 +1413,11 @@ export class LauncherRouter {
       const deadline = this.clock() + this.timings.readyWaitMs;
       // The whole job, a Screen fallback included, holds its place in line: a later reply cannot overtake it.
       return this.enqueueChannel(key, async () => {
-        // The route is judged again at this reply's turn: the channel may be gone by now.
+        // A reply whose wait ran out in line is refused unsent, on either route.
+        if (this.clock() >= deadline) {
+          return fail("busy");
+        }
+        // The route is judged again at this reply's turn: the channel may be gone, or back, by now.
         const outcome =
           this.port.channelState?.(key) === "ready"
             ? await this.followupChannel(key, start.gen, epoch, text, deliverHeld, deadline)
@@ -1420,12 +1425,10 @@ export class LauncherRouter {
         if (outcome !== undefined) {
           return outcome;
         }
-        // The channel went away before anything was sent: this one reply takes Screen.
+        // No channel at this reply's turn, or it went away before anything was sent: this one reply takes Screen.
         this.log?.("reply_route_fallback", { session: key });
         return this.followupScreen(key, start.gen, epoch, text, deliverHeld);
       });
-    } else if (channel === "unavailable") {
-      this.log?.("reply_route_fallback", { session: key });
     }
     return this.followupScreen(key, start.gen, epoch, text, deliverHeld);
   }
