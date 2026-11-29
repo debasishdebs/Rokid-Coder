@@ -324,6 +324,35 @@ test("a_reply_whose_wait_ran_out_in_line_is_refused_unsent_even_when_the_channel
   assert.deepEqual(port.pushed, []);
 });
 
+test("a_reply_sent_after_the_channel_finished_connecting_does_not_overtake_one_waiting_on_screen", async () => {
+  // The hub reports "none" until the channel is ready or given up on: "one" starts on Screen in that window.
+  const { port, router, finishTyped, state, file } = setup({ channel: "none", status: "busy" });
+  const first = router.followup(KEY, "one", notHeld);
+  await settle(40);
+  state.channel = "ready";
+  const second = router.followup(KEY, "two", notHeld);
+  await settle(40);
+  assert.deepEqual(port.pushed, [], "two waits for one");
+  file.status = "idle";
+  file.statusUpdatedAt = Date.now() - 60_000;
+  await finishTyped();
+  assert.equal(port.typed[0].text, "one");
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await second, { ok: true });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["two"]);
+});
+
+test("a_screen_fallback_keeps_the_replys_arrival_deadline_instead_of_starting_a_new_wait", async () => {
+  const { port, router } = setup({ channel: "ready", status: "busy" });
+  port.channelSend = async () => {
+    await settle(150);
+    return { ok: false, error: "channel_unavailable" };
+  };
+  const started = Date.now();
+  assert.deepEqual(await router.followup(KEY, "one", notHeld), { ok: false, error: "busy" });
+  assert.ok(Date.now() - started < TIMINGS.readyWaitMs + 100, "refused at its own deadline, not 150 ms later");
+});
+
 test("the_channel_queue_is_capped_per_session_and_the_excess_fails_busy_at_once", async () => {
   const { port, router, flags } = setup({ channel: "ready" });
   flags.asking = true;

@@ -1397,40 +1397,37 @@ export class LauncherRouter {
       return fail("not_launcher");
     }
     const epoch = this.epoch(key);
-    // The route is chosen once per reply, before anything waits, and is fixed by the session itself: whether
-    // its launcher started a channel at all (rk claude reads the phone's setting only at startup). A setting
-    // changed later is for the next session; a session without a channel always uses Screen. Counts and
-    // classes only, never the text.
+    // Every reply of a session goes through one line, whichever route each takes: the channel can connect,
+    // go away and come back while an earlier reply waits, and a reply must not overtake it. The route is
+    // judged at the reply's own turn. Whether the session's launcher started a channel at all is fixed when
+    // `rk claude` starts (it reads the phone's setting only then), so a setting changed later is for the
+    // next session. Counts and classes only, never the text.
     const channel = this.port.channelState?.(key) ?? "none";
-    // A session that has a channel keeps all its replies in one line, whichever route each takes: the channel
-    // can go away and come back while an earlier reply waits, and a reply must not overtake it. A session
-    // without one has a fixed route and needs no line unless one is already running.
-    if (channel !== "none" || (this.channelDepth.get(key) ?? 0) > 0) {
-      if (channel === "ready") {
-        this.log?.("reply_route", { session: key, route: "channel" });
-      }
-      // The wait limit runs from the reply's arrival, not from its turn in line.
-      const deadline = this.clock() + this.timings.readyWaitMs;
-      // The whole job, a Screen fallback included, holds its place in line: a later reply cannot overtake it.
-      return this.enqueueChannel(key, async () => {
-        // A reply whose wait ran out in line is refused unsent, on either route.
-        if (this.clock() >= deadline) {
-          return fail("busy");
-        }
-        // The route is judged again at this reply's turn: the channel may be gone, or back, by now.
-        const outcome =
-          this.port.channelState?.(key) === "ready"
-            ? await this.followupChannel(key, start.gen, epoch, text, deliverHeld, deadline)
-            : undefined;
-        if (outcome !== undefined) {
-          return outcome;
-        }
-        // No channel at this reply's turn, or it went away before anything was sent: this one reply takes Screen.
-        this.log?.("reply_route_fallback", { session: key });
-        return this.followupScreen(key, start.gen, epoch, text, deliverHeld);
-      });
+    if (channel === "ready") {
+      this.log?.("reply_route", { session: key, route: "channel" });
     }
-    return this.followupScreen(key, start.gen, epoch, text, deliverHeld);
+    // The wait limit runs from the reply's arrival, not from its turn in line.
+    const deadline = this.clock() + this.timings.readyWaitMs;
+    // The whole job, a Screen fallback included, holds its place in line: a later reply cannot overtake it.
+    return this.enqueueChannel(key, async () => {
+      // A reply whose wait ran out in line is refused unsent, on either route.
+      if (this.clock() >= deadline) {
+        return fail("busy");
+      }
+      const turn = this.port.channelState?.(key) ?? "none";
+      const outcome =
+        turn === "ready"
+          ? await this.followupChannel(key, start.gen, epoch, text, deliverHeld, deadline)
+          : undefined;
+      if (outcome !== undefined) {
+        return outcome;
+      }
+      // No channel at this reply's turn, or it went away before anything was sent: this one reply takes Screen.
+      if (channel !== "none" || turn !== "none") {
+        this.log?.("reply_route_fallback", { session: key });
+      }
+      return this.followupScreen(key, start.gen, epoch, text, deliverHeld, deadline);
+    });
   }
 
   private async followupScreen(
@@ -1439,10 +1436,11 @@ export class LauncherRouter {
     epoch: number,
     text: string,
     deliverHeld: () => RouteOutcome,
+    deadline?: number,
   ): Promise<RouteOutcome> {
     this.log?.("reply_route", { session: key, route: "screen" });
     // Only a text Claude can echo whole may take the background route.
-    const ready = await this.waitForReady(key, gen, epoch, true, bgReplyText(text) !== undefined);
+    const ready = await this.waitForReady(key, gen, epoch, true, bgReplyText(text) !== undefined, deadline);
     if (ready === "held") {
       return deliverHeld();
     }
@@ -1571,8 +1569,9 @@ export class LauncherRouter {
     epoch: number,
     takeHeld: boolean,
     background: boolean,
+    until?: number,
   ): Promise<string> {
-    const deadline = this.clock() + this.timings.readyWaitMs;
+    const deadline = until ?? this.clock() + this.timings.readyWaitMs;
     for (;;) {
       const problem = this.interrupted(key, gen, epoch);
       if (problem) {
