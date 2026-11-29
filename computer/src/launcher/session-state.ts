@@ -825,6 +825,30 @@ export class SessionStates {
   }
 
   /**
+   * The channel route's gate. A running turn is no reason to wait (Claude Code queues the message itself),
+   * and neither is the idle latch a pushed reply leaves. What still holds a reply: a held Stop (`held`),
+   * and a dialog (asked, announced by a hook, or `waiting` in Claude's file), a command in flight, or a
+   * binding without a Claude pid (`wait`). Undefined: push it.
+   */
+  channelGate(key: SessionKey): "held" | "wait" | undefined {
+    if (this.sources.held(key)) {
+      return "held";
+    }
+    const binding = this.sources.binding(key);
+    if (!binding || binding.claudePid === undefined || this.entries.get(key)?.inFlight) {
+      return "wait";
+    }
+    if (this.sources.asking(key) || this.dialogAnnounced(key)) {
+      return "wait";
+    }
+    const file = this.readSession(binding.claudePid);
+    if (file?.status === "waiting" && (file.sessionId === undefined || file.sessionId === key.slice(key.indexOf(":") + 1))) {
+      return "wait";
+    }
+    return undefined;
+  }
+
+  /**
    * Messaging only, never a readiness decision: Claude's own file says `busy`
    * and nothing else is in the way (nothing held, asked, in flight or uncertain).
    */
@@ -946,6 +970,8 @@ export class LauncherRouter {
   /** Bumped when a session ends or is detached: anything waiting on it is cancelled. */
   private readonly epochs = new Map<SessionKey, number>();
   private readonly running = new Map<SessionKey, Running>();
+  /** Per session, the tail of the channel replies in line: they reach the channel server in the order they came. */
+  private readonly channelQueue = new Map<SessionKey, Promise<void>>();
   private readonly shown = new Map<SessionKey, string>();
   private watchTimer?: NodeJS.Timeout;
   private readonly bgSwitch: () => boolean;
@@ -1345,7 +1371,11 @@ export class LauncherRouter {
     const channel = this.port.channelState?.(key) ?? "none";
     if (channel === "ready") {
       this.log?.("reply_route", { session: key, route: "channel" });
-      const outcome = await this.followupChannel(key, start.gen, epoch, text, deliverHeld);
+      // The wait limit runs from the reply's arrival, not from its turn in line.
+      const deadline = this.clock() + this.timings.readyWaitMs;
+      const outcome = await this.enqueueChannel(key, () =>
+        this.followupChannel(key, start.gen, epoch, text, deliverHeld, deadline),
+      );
       if (outcome !== undefined) {
         return outcome;
       }
@@ -1367,10 +1397,33 @@ export class LauncherRouter {
   }
 
   /**
-   * The channel route: the same session-state gate as Screen (idle, no dialog, no draft evidence from the
-   * hooks and the sessions file), but nothing is typed, so the launcher's own screen reading (a draft in
-   * the box) does not apply. Undefined when the channel was gone at the moment of sending: nothing was
-   * sent, and the caller routes the reply through Screen.
+   * Runs one channel reply after the ones before it on the same session have finished (delivered, failed or
+   * cancelled), so they reach the channel server in the order the phone sent them. A failure never blocks
+   * the replies behind it.
+   */
+  private enqueueChannel<T>(key: SessionKey, job: () => Promise<T>): Promise<T> {
+    const previous = this.channelQueue.get(key) ?? Promise.resolve();
+    const mine = previous.then(job);
+    const tail = mine.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.channelQueue.set(key, tail);
+    void tail.then(() => {
+      if (this.channelQueue.get(key) === tail) {
+        this.channelQueue.delete(key);
+      }
+    });
+    return mine;
+  }
+
+  /**
+   * The channel route: a reply goes to the channel server without waiting for the session to be idle, like
+   * text typed into Claude's prompt box mid-task (Claude Code queues it). It still waits, up to the
+   * reply's deadline, while a dialog is open or announced or a command is in flight, and takes a held Stop
+   * as before. Nothing is typed, so the launcher's own screen reading (a draft in the box) does not apply.
+   * Undefined when the channel was gone at the moment of sending: nothing was sent, and the caller routes
+   * the reply through Screen.
    */
   private async followupChannel(
     key: SessionKey,
@@ -1378,8 +1431,9 @@ export class LauncherRouter {
     epoch: number,
     text: string,
     deliverHeld: () => RouteOutcome,
+    deadline: number,
   ): Promise<RouteOutcome | undefined> {
-    const ready = await this.waitForReady(key, gen, epoch, true, false, true);
+    const ready = await this.waitForChannel(key, gen, epoch, deadline);
     if (ready === "held") {
       return deliverHeld();
     }
@@ -1408,6 +1462,30 @@ export class LauncherRouter {
     }
   }
 
+  /** The channel route's wait: "ready" with the session claimed for the push, "held", or the error to reject with. */
+  private async waitForChannel(key: SessionKey, gen: number, epoch: number, deadline: number): Promise<string> {
+    for (;;) {
+      const problem = this.interrupted(key, gen, epoch);
+      if (problem) {
+        return problem;
+      }
+      const gate = this.states.channelGate(key);
+      if (gate === "held" && !this.states.claimed(key)) {
+        return "held";
+      }
+      if (this.port.binding(key)?.uncertain) {
+        return "uncertain";
+      }
+      if (gate === undefined && this.states.claim(key)) {
+        return "ready";
+      }
+      if (this.clock() >= deadline) {
+        return "busy";
+      }
+      await new Promise((resolve) => setTimeout(resolve, this.timings.pollMs));
+    }
+  }
+
   /**
    * Waits up to the readiness window. Resolves "ready" with the session
    * claimed ("ready_bg" when that is the background-reply exception, which only
@@ -1420,8 +1498,6 @@ export class LauncherRouter {
     epoch: number,
     takeHeld: boolean,
     background: boolean,
-    /** The channel route: the reply is not typed, so a draft in the prompt box cannot be overwritten by it. */
-    channelRoute = false,
   ): Promise<string> {
     const deadline = this.clock() + this.timings.readyWaitMs;
     for (;;) {
@@ -1439,17 +1515,14 @@ export class LauncherRouter {
       }
       // The launcher would hold it behind the draft anyway (Review Focus 1);
       // waiting here keeps what agentd dispatches in line with what it shows.
-      const draft = !channelRoute && this.port.laptopDraft(key);
-      // A hook announced a dialog that is not closed yet, before the approval manager knows of it: no reply
-      // goes in, by either route (the channel route's reply is a turn that would answer or pre-empt it).
-      const announced = channelRoute &&this.states.dialogAnnounced(key);
+      const draft = this.port.laptopDraft(key);
       // Only a text reply is held back by the screen's word; compact and model keep today's idle rule.
       const asks = background && this.screenAsks(key);
       const notFileReady = background && state !== "ready" && state !== "held";
       // The launcher's own screen first (auto-approving modes), then the subagent evidence.
       const viaScreen = notFileReady && this.screenReady(key);
       const viaBg = notFileReady && !viaScreen && this.bgAssess(key) === "ready";
-      if ((state === "ready" || viaScreen || viaBg) && !draft && !asks && !announced && this.states.claim(key)) {
+      if ((state === "ready" || viaScreen || viaBg) && !draft && !asks && this.states.claim(key)) {
         return viaScreen ? "ready_screen" : viaBg ? "ready_bg" : "ready";
       }
       if (this.clock() >= deadline) {
