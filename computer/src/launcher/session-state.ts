@@ -100,6 +100,12 @@ export interface StateSources {
  */
 export const SCREEN_FRESH_MS = 3000;
 
+/** How long a channel reply waits for Claude to be seen carrying on after a Stop was given a reply. */
+export const STOP_CONSUME_MS = 10_000;
+
+/** Channel replies outstanding for one session (waiting or being sent); beyond it a reply fails busy at once. */
+export const CHANNEL_QUEUE_MAX = 20;
+
 /**
  * What the launcher's own screen says about typing a reply, for a session in an auto-approving mode:
  * `ready` (the box is found and empty, nothing asks, nothing is in flight), the reason the box is not usable
@@ -138,6 +144,8 @@ interface Entry {
   mode?: string;
   /** Dialogs hooks announced that no Post or Result hook has closed yet (any agent's), by kind, with when. */
   dialogs?: Map<string, { at: number; count: number; tool?: string }>;
+  /** When a held Stop was given a reply: the channel replies behind it wait until Claude is seen to carry on. */
+  stopDeliveredAt?: number;
   /** A reply typed on the screen route that Claude has not yet taken as a prompt. */
   queued?: { text: string; at: number; sawPrompt: boolean };
 }
@@ -841,11 +849,34 @@ export class SessionStates {
     if (this.sources.asking(key) || this.dialogAnnounced(key)) {
       return "wait";
     }
-    const file = this.readSession(binding.claudePid);
-    if (file?.status === "waiting" && (file.sessionId === undefined || file.sessionId === key.slice(key.indexOf(":") + 1))) {
+    // The launcher's own fresh word that a dialog or the plan footer is on screen, the same freshness the Screen
+    // route uses, whatever Claude's file and the approval count say.
+    const report = this.sources.screen?.(key);
+    if (report && report.ageMs <= SCREEN_FRESH_MS && (report.box === "dialog" || report.box === "plan")) {
       return "wait";
     }
+    const file = this.readSession(binding.claudePid);
+    const own = file !== undefined && (file.sessionId === undefined || file.sessionId === key.slice(key.indexOf(":") + 1));
+    if (own && file.status === "waiting") {
+      return "wait";
+    }
+    // A reply given to a held Stop is not Claude's yet: the Stop hook's response is still on its way. Behind it,
+    // nothing goes in until the file shows Claude at work again after the delivery (or the window has passed).
+    const stopAt = this.entries.get(key)?.stopDeliveredAt;
+    if (stopAt !== undefined) {
+      const consumed = own && file.status !== "idle" && file.statusUpdatedAt >= stopAt;
+      if (consumed || this.clock() - stopAt > STOP_CONSUME_MS || this.clock() < stopAt) {
+        this.entries.get(key)!.stopDeliveredAt = undefined;
+      } else {
+        return "wait";
+      }
+    }
     return undefined;
+  }
+
+  /** A held Stop was given a reply (see `Entry.stopDeliveredAt`). */
+  markStopDelivered(key: SessionKey): void {
+    this.entry(key).stopDeliveredAt = this.clock();
   }
 
   /**
@@ -972,6 +1003,7 @@ export class LauncherRouter {
   private readonly running = new Map<SessionKey, Running>();
   /** Per session, the tail of the channel replies in line: they reach the channel server in the order they came. */
   private readonly channelQueue = new Map<SessionKey, Promise<void>>();
+  private readonly channelDepth = new Map<SessionKey, number>();
   private readonly shown = new Map<SessionKey, string>();
   private watchTimer?: NodeJS.Timeout;
   private readonly bgSwitch: () => boolean;
@@ -1234,6 +1266,7 @@ export class LauncherRouter {
   /** A Stop hook just carried a follow-up: Claude carries on, so the session is busy before the hook returns. */
   onStopDelivered(key: SessionKey): void {
     this.states.latch(key, this.clock());
+    this.states.markStopDelivered(key);
     this.look(key, true);
   }
 
@@ -1373,27 +1406,39 @@ export class LauncherRouter {
       this.log?.("reply_route", { session: key, route: "channel" });
       // The wait limit runs from the reply's arrival, not from its turn in line.
       const deadline = this.clock() + this.timings.readyWaitMs;
-      const outcome = await this.enqueueChannel(key, () =>
-        this.followupChannel(key, start.gen, epoch, text, deliverHeld, deadline),
-      );
-      if (outcome !== undefined) {
-        return outcome;
-      }
-      // The channel went away before anything was sent: this one reply takes Screen.
-      this.log?.("reply_route_fallback", { session: key });
+      // The whole job, a Screen fallback included, holds its place in line: a later reply cannot overtake it.
+      return this.enqueueChannel(key, async () => {
+        const outcome = await this.followupChannel(key, start.gen, epoch, text, deliverHeld, deadline);
+        if (outcome !== undefined) {
+          return outcome;
+        }
+        // The channel went away before anything was sent: this one reply takes Screen.
+        this.log?.("reply_route_fallback", { session: key });
+        return this.followupScreen(key, start.gen, epoch, text, deliverHeld);
+      });
     } else if (channel === "unavailable") {
       this.log?.("reply_route_fallback", { session: key });
     }
+    return this.followupScreen(key, start.gen, epoch, text, deliverHeld);
+  }
+
+  private async followupScreen(
+    key: SessionKey,
+    gen: number,
+    epoch: number,
+    text: string,
+    deliverHeld: () => RouteOutcome,
+  ): Promise<RouteOutcome> {
     this.log?.("reply_route", { session: key, route: "screen" });
     // Only a text Claude can echo whole may take the background route.
-    const ready = await this.waitForReady(key, start.gen, epoch, true, bgReplyText(text) !== undefined);
+    const ready = await this.waitForReady(key, gen, epoch, true, bgReplyText(text) !== undefined);
     if (ready === "held") {
       return deliverHeld();
     }
     if (ready !== "ready" && ready !== "ready_bg" && ready !== "ready_screen") {
       return fail(ready);
     }
-    return this.run(key, start.gen, epoch, { command: "text", text }, ready !== "ready", ready === "ready_screen");
+    return this.run(key, gen, epoch, { command: "text", text }, ready !== "ready", ready === "ready_screen");
   }
 
   /**
@@ -1401,7 +1446,12 @@ export class LauncherRouter {
    * cancelled), so they reach the channel server in the order the phone sent them. A failure never blocks
    * the replies behind it.
    */
-  private enqueueChannel<T>(key: SessionKey, job: () => Promise<T>): Promise<T> {
+  private enqueueChannel(key: SessionKey, job: () => Promise<RouteOutcome>): Promise<RouteOutcome> {
+    const depth = this.channelDepth.get(key) ?? 0;
+    if (depth >= CHANNEL_QUEUE_MAX) {
+      return Promise.resolve(fail("busy"));
+    }
+    this.channelDepth.set(key, depth + 1);
     const previous = this.channelQueue.get(key) ?? Promise.resolve();
     const mine = previous.then(job);
     const tail = mine.then(
@@ -1410,6 +1460,12 @@ export class LauncherRouter {
     );
     this.channelQueue.set(key, tail);
     void tail.then(() => {
+      const left = (this.channelDepth.get(key) ?? 1) - 1;
+      if (left > 0) {
+        this.channelDepth.set(key, left);
+      } else {
+        this.channelDepth.delete(key);
+      }
       if (this.channelQueue.get(key) === tail) {
         this.channelQueue.delete(key);
       }
@@ -1435,7 +1491,12 @@ export class LauncherRouter {
   ): Promise<RouteOutcome | undefined> {
     const ready = await this.waitForChannel(key, gen, epoch, deadline);
     if (ready === "held") {
-      return deliverHeld();
+      const outcome = deliverHeld();
+      if (outcome.ok) {
+        // The Stop hook's response is not Claude's yet: the replies behind this one wait for it.
+        this.states.markStopDelivered(key);
+      }
+      return outcome;
     }
     if (ready !== "ready") {
       return fail(ready);
@@ -1469,6 +1530,10 @@ export class LauncherRouter {
       if (problem) {
         return problem;
       }
+      // A reply whose wait ran out in line behind others is refused before it can claim or send anything.
+      if (this.clock() >= deadline) {
+        return "busy";
+      }
       const gate = this.states.channelGate(key);
       if (gate === "held" && !this.states.claimed(key)) {
         return "held";
@@ -1478,9 +1543,6 @@ export class LauncherRouter {
       }
       if (gate === undefined && this.states.claim(key)) {
         return "ready";
-      }
-      if (this.clock() >= deadline) {
-        return "busy";
       }
       await new Promise((resolve) => setTimeout(resolve, this.timings.pollMs));
     }

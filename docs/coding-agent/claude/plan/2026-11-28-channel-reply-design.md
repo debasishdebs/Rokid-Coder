@@ -79,7 +79,10 @@ In `LauncherHub`, before a follow-up reaches the typist:
    `busy`) while a dialog is open or announced, a command is in flight, or a held Stop is taken as before.
 3. Replies for one session are delivered strictly first-in-first-out through a per-session promise chain; a reply that
    fails, times out or is cancelled does not block the ones behind it. The idle latch a push leaves does not hold the
-   next reply.
+   next reply. The whole job, a Screen fallback included, keeps its place in line; at most 20 replies per session are
+   outstanding (more fail `busy` at once), and a reply whose wait ran out while in line is refused unsent. A fresh
+   launcher screen report of a dialog also holds a reply, and so does a reply given to a held Stop, until Claude is
+   seen at work again.
 
 The screen probe's draft check does not apply in channel mode, because nothing is typed into the box. The dialog gate
 stays, because an injected message should not arrive in the middle of a permission dialog. Whether Claude Code really
