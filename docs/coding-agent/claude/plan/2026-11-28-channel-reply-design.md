@@ -73,12 +73,23 @@ Screen.
 In `LauncherHub`, before a follow-up reaches the typist:
 
 1. `replyMethod` is `screen`, or the session's channel is not ready: today's path, unchanged.
-2. Otherwise: the same session-state gate as today (idle, no dialog, no draft evidence from hooks and the sessions
-   file), then a `reply` frame to the channel server, with the existing command id.
+2. Otherwise: a `reply` frame to the channel server, with the existing command id, as soon as the route is chosen.
+   The session does not have to be idle: a reply sent mid-turn behaves like text typed into Claude's prompt box, and
+   Claude Code's own queue takes it between tool calls. It still waits (up to `readyWaitMs`, from its arrival, then
+   `busy`) while a dialog is open or announced, a command is in flight, or a held Stop is taken as before.
+3. Replies for one session are delivered strictly first-in-first-out through a per-session promise chain; a reply that
+   fails, times out or is cancelled does not block the ones behind it. The idle latch a push leaves does not hold the
+   next reply. The whole job, a Screen fallback included, keeps its place in line; at most 20 replies per session are
+   outstanding (more fail `busy` at once), and a reply whose wait ran out while in line is refused unsent. A fresh
+   launcher screen report of a dialog also holds a reply, and so does a reply given to a held Stop, until Claude is
+   seen at work again. A reply that arrives while others wait in line joins the line even if the channel has gone away
+   meanwhile, and judges its route at its own turn, so a Screen fallback never overtakes an earlier reply.
+   Known limit: the guard after a reply given to a held Stop expires after 10 s (`STOP_CONSUME_MS`) when Claude is
+   never seen at work, so a reply queued behind it may then go out early; it fails safe (Claude queues or ignores it).
 
-The screen probe's draft check does not apply in channel mode, because nothing is typed into the box. The state gate
-stays, because an injected message should not arrive in the middle of a permission dialog; whether Claude queues a
-channel message behind a running turn is an open question, answered by device check C1 below.
+The screen probe's draft check does not apply in channel mode, because nothing is typed into the box. The dialog gate
+stays, because an injected message should not arrive in the middle of a permission dialog. Whether Claude Code really
+queues a channel message mid-turn is verified on device (check C1: pending).
 
 The result goes back as the same `ok` / `not_sent` frames the typist uses, so the phone and glasses code does not
 change. `channel_unavailable` after a reply was chosen routes that one reply through Screen and logs

@@ -58,7 +58,7 @@ function setup({ channel = "ready", channelResult = { ok: true }, asking = false
     },
   };
   const file = { status, statusUpdatedAt: status === "idle" ? Date.now() - 60_000 : Date.now(), sessionId: "s1" };
-  const flags = { asking, held: false };
+  const flags = { asking, held: false, screen: undefined };
   const states = new SessionStates(
     (pid) => (pid === PID ? { ...file } : undefined),
     Date.now,
@@ -66,6 +66,7 @@ function setup({ channel = "ready", channelResult = { ok: true }, asking = false
       binding: () => port.binding(),
       held: () => flags.held,
       asking: () => flags.asking,
+      screen: () => flags.screen,
       clearUncertain: () => undefined,
     },
   );
@@ -80,9 +81,9 @@ function setup({ channel = "ready", channelResult = { ok: true }, asking = false
     log: (event, meta) => logs.push({ event, meta }),
   });
   /** A screen route's launcher side: the typed command goes through. */
-  const finishTyped = async () => {
-    await until(() => port.typed.length > 0, 1000, "a typed command");
-    written.forEach((cb) => cb(KEY, port.typed[0].cmdId, Date.now()));
+  const finishTyped = async (index = 0) => {
+    await until(() => port.typed.length > index, 1000, "a typed command");
+    written.forEach((cb) => cb(KEY, port.typed[index].cmdId, Date.now()));
     port.pending.resolve({ ok: true });
   };
   return { port, router, states, flags, file, logs, state, finishTyped };
@@ -139,8 +140,8 @@ test("route_channel_when_ready_and_the_session_is_idle", async () => {
   assert.equal(JSON.stringify(logs).includes("8841"), false);
 });
 
-test("channel_route_keeps_the_session_state_gate_busy_and_dialog", async () => {
-  for (const [name, options] of [["busy turn", { status: "busy" }], ["permission dialog", { asking: true }]]) {
+test("channel_route_keeps_the_dialog_gate", async () => {
+  for (const [name, options] of [["permission dialog", { asking: true }], ["waiting file", { status: "waiting" }]]) {
     const { port, router } = setup({ channel: "ready", ...options });
     const result = await router.followup(KEY, SECRET_TEXT, notHeld);
     assert.equal(result.ok, false, name);
@@ -148,6 +149,264 @@ test("channel_route_keeps_the_session_state_gate_busy_and_dialog", async () => {
     assert.equal(port.pushed.length, 0, `${name}: nothing pushed`);
     assert.equal(port.typed.length, 0, `${name}: nothing typed`);
   }
+});
+
+test("a_channel_reply_while_the_session_is_busy_goes_out_at_once", async () => {
+  const { port, router } = setup({ channel: "ready", status: "busy" });
+  const started = Date.now();
+  assert.deepEqual(await router.followup(KEY, SECRET_TEXT, notHeld), { ok: true });
+  assert.ok(Date.now() - started < TIMINGS.readyWaitMs / 2, "did not wait out the ready window");
+  assert.equal(port.pushed.length, 1);
+  assert.equal(port.typed.length, 0);
+});
+
+test("three_channel_replies_sent_while_busy_reach_the_channel_server_in_order_back_to_back", async () => {
+  const { port, router, states } = setup({ channel: "ready", status: "busy" });
+  const inFlight = [];
+  // A slow server: the next reply must not overtake one still being pushed.
+  port.channelSend = async (key, cmdId, text) => {
+    inFlight.push(text);
+    assert.equal(inFlight.length, 1, "one push at a time");
+    await settle(30);
+    port.pushed.push({ key, cmdId, text });
+    inFlight.pop();
+    return { ok: true };
+  };
+  const results = await Promise.all(["one", "two", "three"].map((text) => router.followup(KEY, text, notHeld)));
+  assert.deepEqual(results, [{ ok: true }, { ok: true }, { ok: true }]);
+  assert.deepEqual(port.pushed.map((p) => p.text), ["one", "two", "three"]);
+  assert.equal(states.state(KEY), "busy", "the latch stays; it did not make the next reply wait");
+});
+
+test("a_dialog_holds_the_reply_and_the_ones_behind_it_and_they_go_in_order_after_it_closes", async () => {
+  const { port, router, flags } = setup({ channel: "ready", status: "busy" });
+  flags.asking = true;
+  // Staggered so that their polls are out of phase: with polling alone the later ones would see the
+  // dialog close first (the 10 ms poll of "one" is the last to come round).
+  const results = [];
+  for (const text of ["one", "two", "three"]) {
+    results.push(router.followup(KEY, text, notHeld));
+    await settle(4);
+  }
+  assert.equal(port.pushed.length, 0, "nothing goes in while the dialog is open");
+  flags.asking = false;
+  assert.deepEqual(await Promise.all(results), [{ ok: true }, { ok: true }, { ok: true }]);
+  assert.deepEqual(port.pushed.map((p) => p.text), ["one", "two", "three"]);
+});
+
+test("a_failed_channel_reply_does_not_block_the_next", async () => {
+  const { port, router } = setup({ channel: "ready", status: "busy" });
+  port.channelSend = (key, cmdId, text) => {
+    port.pushed.push({ key, cmdId, text });
+    return Promise.resolve(text === "one" ? { ok: false, error: "not_sent" } : { ok: true });
+  };
+  const first = router.followup(KEY, "one", notHeld);
+  const second = router.followup(KEY, "two", notHeld);
+  assert.equal((await first).ok, false);
+  assert.deepEqual(await second, { ok: true });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["one", "two"]);
+});
+
+test("a_fresh_screen_report_of_a_dialog_holds_the_channel_reply_but_a_stale_one_does_not", async () => {
+  const shown = setup({ channel: "ready", status: "busy" });
+  shown.flags.screen = { box: "dialog", ageMs: 100 };
+  assert.deepEqual(await shown.router.followup(KEY, SECRET_TEXT, notHeld), { ok: false, error: "busy" });
+  assert.equal(shown.port.pushed.length, 0, "a dialog is showing, no approval registered, file says busy");
+
+  const stale = setup({ channel: "ready", status: "busy" });
+  stale.flags.screen = { box: "dialog", ageMs: 5000 };
+  assert.deepEqual(await stale.router.followup(KEY, SECRET_TEXT, notHeld), { ok: true });
+  assert.equal(stale.port.pushed.length, 1, "a silent launcher's old report is no evidence");
+});
+
+test("a_reply_queued_behind_a_held_stop_waits_until_claude_carries_on", async () => {
+  const { port, router, flags, file } = setup({ channel: "ready" });
+  flags.held = true;
+  const first = router.followup(KEY, "one", () => {
+    flags.held = false;
+    return { ok: true };
+  });
+  const second = router.followup(KEY, "two", notHeld);
+  assert.deepEqual(await first, { ok: true });
+  await settle(60);
+  assert.equal(port.pushed.length, 0, "the Stop hook's response has not been taken yet");
+  file.status = "busy";
+  file.statusUpdatedAt = Date.now() + 1;
+  assert.deepEqual(await second, { ok: true });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["two"]);
+});
+
+test("a_queued_channel_reply_whose_wait_ran_out_in_line_is_refused_and_sends_nothing", async () => {
+  const { port, router } = setup({ channel: "ready", status: "busy" });
+  port.channelSend = async (key, cmdId, text) => {
+    port.pushed.push({ key, cmdId, text });
+    await settle(TIMINGS.readyWaitMs + 100);
+    return { ok: true };
+  };
+  const first = router.followup(KEY, "one", notHeld);
+  const second = router.followup(KEY, "two", notHeld);
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await second, { ok: false, error: "busy" });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["one"]);
+});
+
+test("a_screen_fallback_keeps_its_place_in_line_before_the_replies_behind_it", async () => {
+  // Busy: the Screen fallback of "one" has to wait for idle, which the channel route of "two" would not.
+  const { port, router, finishTyped, file } = setup({ channel: "ready", status: "busy" });
+  port.channelSend = (key, cmdId, text) => {
+    port.pushed.push({ key, cmdId, text });
+    return Promise.resolve(text === "one" ? { ok: false, error: "channel_unavailable" } : { ok: true });
+  };
+  const first = router.followup(KEY, "one", notHeld);
+  const second = router.followup(KEY, "two", notHeld);
+  await settle(40);
+  assert.deepEqual(port.pushed.map((p) => p.text), ["one"], "two waits for one's fallback");
+  file.status = "idle";
+  file.statusUpdatedAt = Date.now() - 60_000;
+  await finishTyped();
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await second, { ok: true });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["one", "two"]);
+});
+
+test("a_reply_sent_after_the_channel_went_away_does_not_overtake_one_still_waiting_in_line", async () => {
+  // "one" waits behind a dialog on the channel route. The channel then goes away; "two" arrives. Both end up
+  // on Screen, and "two" must not reach the typist before "one".
+  const { port, router, finishTyped, flags, state, file } = setup({ channel: "ready", asking: true });
+  state.channelResult = { ok: false, error: "channel_unavailable" };
+  const first = router.followup(KEY, "one", notHeld);
+  await settle(40);
+  state.channel = "unavailable";
+  const second = router.followup(KEY, "two", notHeld);
+  await settle(40);
+  assert.deepEqual(port.typed, [], "nothing is typed over the dialog");
+  flags.asking = false;
+  await finishTyped();
+  assert.equal(port.typed[0].text, "one", "the earlier reply is typed first");
+  assert.deepEqual(await first, { ok: true });
+  // A typed reply keeps the session busy until Claude is seen idle again.
+  file.statusUpdatedAt = Date.now() + 1;
+  await finishTyped(1);
+  assert.equal(port.typed[1].text, "two");
+  assert.deepEqual(await second, { ok: true });
+});
+
+test("a_reply_sent_after_the_channel_came_back_does_not_overtake_a_screen_reply_still_waiting", async () => {
+  // "one" took Screen while the channel was unavailable and waits for idle. The channel returns; "two" must
+  // not be pushed ahead of it.
+  const { port, router, finishTyped, state, file } = setup({ channel: "unavailable", status: "busy" });
+  const first = router.followup(KEY, "one", notHeld);
+  await settle(40);
+  state.channel = "ready";
+  const second = router.followup(KEY, "two", notHeld);
+  await settle(40);
+  assert.deepEqual(port.pushed, [], "two waits for one");
+  file.status = "idle";
+  file.statusUpdatedAt = Date.now() - 60_000;
+  await finishTyped();
+  assert.equal(port.typed[0].text, "one");
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await second, { ok: true });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["two"]);
+});
+
+test("a_reply_whose_wait_ran_out_in_line_is_refused_unsent_even_when_the_channel_is_gone", async () => {
+  const { port, router, file } = setup({ channel: "unavailable", status: "busy" });
+  const first = router.followup(KEY, "one", notHeld);
+  const second = router.followup(KEY, "two", notHeld);
+  assert.deepEqual(await first, { ok: false, error: "busy" });
+  // The session turns idle only now: "two" has used up its own wait while "one" held the line.
+  file.status = "idle";
+  file.statusUpdatedAt = Date.now() - 60_000;
+  await settle(100);
+  assert.deepEqual(port.typed, [], "nothing is typed for the expired reply");
+  assert.deepEqual(await second, { ok: false, error: "busy" });
+  assert.deepEqual(port.pushed, []);
+});
+
+test("a_reply_sent_after_the_channel_finished_connecting_does_not_overtake_one_waiting_on_screen", async () => {
+  // The hub reports "none" until the channel is ready or given up on: "one" starts on Screen in that window.
+  const { port, router, finishTyped, state, file } = setup({ channel: "none", status: "busy" });
+  const first = router.followup(KEY, "one", notHeld);
+  await settle(40);
+  state.channel = "ready";
+  const second = router.followup(KEY, "two", notHeld);
+  await settle(40);
+  assert.deepEqual(port.pushed, [], "two waits for one");
+  file.status = "idle";
+  file.statusUpdatedAt = Date.now() - 60_000;
+  await finishTyped();
+  assert.equal(port.typed[0].text, "one");
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await second, { ok: true });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["two"]);
+});
+
+test("a_screen_fallback_keeps_the_replys_arrival_deadline_instead_of_starting_a_new_wait", async () => {
+  const { port, router } = setup({ channel: "ready", status: "busy" });
+  port.channelSend = async () => {
+    await settle(150);
+    return { ok: false, error: "channel_unavailable" };
+  };
+  const started = Date.now();
+  assert.deepEqual(await router.followup(KEY, "one", notHeld), { ok: false, error: "busy" });
+  assert.ok(Date.now() - started < TIMINGS.readyWaitMs + 100, "refused at its own deadline, not 150 ms later");
+});
+
+test("a_channel_attempt_that_outlasts_the_deadline_does_not_hand_the_reply_a_fresh_screen_wait", async () => {
+  const { port, router } = setup({ channel: "ready", status: "idle" });
+  port.channelSend = async () => {
+    await settle(TIMINGS.readyWaitMs + 50);
+    return { ok: false, error: "channel_unavailable" };
+  };
+  assert.deepEqual(await router.followup(KEY, "one", notHeld), { ok: false, error: "busy" });
+  assert.deepEqual(port.typed, [], "an idle session would have typed it");
+});
+
+test("a_command_in_the_same_turn_does_not_overtake_a_reply_on_an_idle_session", async () => {
+  const { port, router, finishTyped } = setup({ channel: "none", status: "idle" });
+  const reply = router.followup(KEY, "one", notHeld);
+  const command = router.command(KEY, { command: "model", model: "sonnet" });
+  await finishTyped();
+  assert.equal(port.typed[0].command, "text", "the reply is the first thing sent");
+  await reply;
+  command.catch(() => undefined);
+});
+
+test("the_channel_queue_is_capped_per_session_and_the_excess_fails_busy_at_once", async () => {
+  const { port, router, flags } = setup({ channel: "ready" });
+  flags.asking = true;
+  const waiting = [];
+  for (let i = 0; i < 20; i += 1) {
+    waiting.push(router.followup(KEY, `r${i}`, notHeld));
+  }
+  const started = Date.now();
+  assert.deepEqual(await router.followup(KEY, "over", notHeld), { ok: false, error: "busy" });
+  assert.ok(Date.now() - started < TIMINGS.readyWaitMs / 2, "refused without waiting");
+  flags.asking = false;
+  const results = await Promise.all(waiting);
+  assert.ok(results.every((r) => r.ok), "the 20 in line still go");
+  assert.equal(port.pushed.length, 20);
+  assert.equal(port.pushed.some((p) => p.text === "over"), false);
+});
+
+test("a_channel_reply_cancelled_while_waiting_does_not_block_the_next", async () => {
+  const { port, router, flags } = setup({ channel: "ready" });
+  flags.asking = true;
+  const first = router.followup(KEY, "one", notHeld);
+  await settle(30);
+  router.endSession(KEY);
+  assert.equal((await first).error, "cancelled");
+  flags.asking = false;
+  assert.deepEqual(await router.followup(KEY, "two", notHeld), { ok: true });
+  assert.deepEqual(port.pushed.map((p) => p.text), ["two"]);
+});
+
+test("the_screen_route_still_waits_for_idle_and_fails_busy", async () => {
+  const { port, router } = setup({ channel: "none", status: "busy" });
+  assert.deepEqual(await router.followup(KEY, SECRET_TEXT, notHeld), { ok: false, error: "busy" });
+  assert.equal(port.typed.length, 0);
+  assert.equal(port.pushed.length, 0);
 });
 
 test("channel_route_ignores_the_screen_draft_but_screen_does_not", async () => {
