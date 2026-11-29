@@ -1422,6 +1422,10 @@ export class LauncherRouter {
       if (outcome !== undefined) {
         return outcome;
       }
+      // Nothing was sent. A wait that ran out while the channel was tried is over: refused, not given a new one.
+      if (this.clock() >= deadline) {
+        return fail("busy");
+      }
       // No channel at this reply's turn, or it went away before anything was sent: this one reply takes Screen.
       if (channel !== "none" || turn !== "none") {
         this.log?.("reply_route_fallback", { session: key });
@@ -1461,8 +1465,10 @@ export class LauncherRouter {
       return Promise.resolve(fail("busy"));
     }
     this.channelDepth.set(key, depth + 1);
-    const previous = this.channelQueue.get(key) ?? Promise.resolve();
-    const mine = previous.then(job);
+    // With nobody ahead the job starts at once, as an unqueued reply did: a command in the same turn cannot
+    // overtake it.
+    const previous = this.channelQueue.get(key);
+    const mine = previous === undefined ? job() : previous.then(job);
     const tail = mine.then(
       () => undefined,
       () => undefined,

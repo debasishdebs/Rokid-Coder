@@ -353,6 +353,26 @@ test("a_screen_fallback_keeps_the_replys_arrival_deadline_instead_of_starting_a_
   assert.ok(Date.now() - started < TIMINGS.readyWaitMs + 100, "refused at its own deadline, not 150 ms later");
 });
 
+test("a_channel_attempt_that_outlasts_the_deadline_does_not_hand_the_reply_a_fresh_screen_wait", async () => {
+  const { port, router } = setup({ channel: "ready", status: "idle" });
+  port.channelSend = async () => {
+    await settle(TIMINGS.readyWaitMs + 50);
+    return { ok: false, error: "channel_unavailable" };
+  };
+  assert.deepEqual(await router.followup(KEY, "one", notHeld), { ok: false, error: "busy" });
+  assert.deepEqual(port.typed, [], "an idle session would have typed it");
+});
+
+test("a_command_in_the_same_turn_does_not_overtake_a_reply_on_an_idle_session", async () => {
+  const { port, router, finishTyped } = setup({ channel: "none", status: "idle" });
+  const reply = router.followup(KEY, "one", notHeld);
+  const command = router.command(KEY, { command: "model", model: "sonnet" });
+  await finishTyped();
+  assert.equal(port.typed[0].command, "text", "the reply is the first thing sent");
+  await reply;
+  command.catch(() => undefined);
+});
+
 test("the_channel_queue_is_capped_per_session_and_the_excess_fails_busy_at_once", async () => {
   const { port, router, flags } = setup({ channel: "ready" });
   flags.asking = true;
