@@ -89,7 +89,7 @@ In `LauncherHub`, before a follow-up reaches the typist:
 
 The screen probe's draft check does not apply in channel mode, because nothing is typed into the box. The dialog gate
 stays, because an injected message should not arrive in the middle of a permission dialog. Whether Claude Code really
-queues a channel message mid-turn is verified on device (check C1: pending).
+queues a channel message mid-turn is verified on device (check C1, rc.18): a reply sent during a running turn is accepted at once and Claude takes it in order once the turn ends.
 
 The result goes back as the same `ok` / `not_sent` frames the typist uses, so the phone and glasses code does not
 change. `channel_unavailable` after a reply was chosen routes that one reply through Screen and logs
