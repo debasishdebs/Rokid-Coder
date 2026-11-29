@@ -81,9 +81,9 @@ function setup({ channel = "ready", channelResult = { ok: true }, asking = false
     log: (event, meta) => logs.push({ event, meta }),
   });
   /** A screen route's launcher side: the typed command goes through. */
-  const finishTyped = async () => {
-    await until(() => port.typed.length > 0, 1000, "a typed command");
-    written.forEach((cb) => cb(KEY, port.typed[0].cmdId, Date.now()));
+  const finishTyped = async (index = 0) => {
+    await until(() => port.typed.length > index, 1000, "a typed command");
+    written.forEach((cb) => cb(KEY, port.typed[index].cmdId, Date.now()));
     port.pending.resolve({ ok: true });
   };
   return { port, router, states, flags, file, logs, state, finishTyped };
@@ -267,6 +267,28 @@ test("a_screen_fallback_keeps_its_place_in_line_before_the_replies_behind_it", a
   assert.deepEqual(await first, { ok: true });
   assert.deepEqual(await second, { ok: true });
   assert.deepEqual(port.pushed.map((p) => p.text), ["one", "two"]);
+});
+
+test("a_reply_sent_after_the_channel_went_away_does_not_overtake_one_still_waiting_in_line", async () => {
+  // "one" waits behind a dialog on the channel route. The channel then goes away; "two" arrives. Both end up
+  // on Screen, and "two" must not reach the typist before "one".
+  const { port, router, finishTyped, flags, state, file } = setup({ channel: "ready", asking: true });
+  state.channelResult = { ok: false, error: "channel_unavailable" };
+  const first = router.followup(KEY, "one", notHeld);
+  await settle(40);
+  state.channel = "unavailable";
+  const second = router.followup(KEY, "two", notHeld);
+  await settle(40);
+  assert.deepEqual(port.typed, [], "nothing is typed over the dialog");
+  flags.asking = false;
+  await finishTyped();
+  assert.equal(port.typed[0].text, "one", "the earlier reply is typed first");
+  assert.deepEqual(await first, { ok: true });
+  // A typed reply keeps the session busy until Claude is seen idle again.
+  file.statusUpdatedAt = Date.now() + 1;
+  await finishTyped(1);
+  assert.equal(port.typed[1].text, "two");
+  assert.deepEqual(await second, { ok: true });
 });
 
 test("the_channel_queue_is_capped_per_session_and_the_excess_fails_busy_at_once", async () => {
