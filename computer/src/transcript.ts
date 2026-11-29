@@ -2,6 +2,7 @@ import { open, stat } from "node:fs/promises";
 import { watch, type FSWatcher } from "node:fs";
 import type { Logger, SessionMessage, TranscriptUpdate } from "./types";
 import { truncateText } from "./session-store";
+import { contextWindowFor } from "./model-windows";
 import { extractMessage } from "./transcript-messages";
 
 const READ_CHUNK_BYTES = 64 * 1024;
@@ -127,9 +128,6 @@ function errorText(entry: Record<string, unknown>, message: Record<string, unkno
   );
 }
 
-const CLAUDE_CONTEXT_WINDOW = 200_000;
-const CLAUDE_LONG_CONTEXT_WINDOW = 1_000_000;
-
 function tokenCount(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
@@ -147,8 +145,9 @@ function contextFrom(message: Record<string, unknown> | undefined) {
   if (used === 0) {
     return undefined;
   }
+  // The record's own model: the latest one is what the session is on now, so a /model switch is followed.
   const model = typeof message?.model === "string" ? message.model : "";
-  return { used, window: model.endsWith("[1m]") ? CLAUDE_LONG_CONTEXT_WINDOW : CLAUDE_CONTEXT_WINDOW };
+  return { used, window: contextWindowFor(model, used) };
 }
 
 export function extractTranscriptUpdate(
