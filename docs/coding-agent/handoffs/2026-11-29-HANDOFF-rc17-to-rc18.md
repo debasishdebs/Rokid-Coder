@@ -202,3 +202,33 @@ on request (harmless, unrelated to the glasses number; revert by setting it back
 5. Agents: give exact briefs, forbid scripted edits and double test runs, check their worktree for left-over
    mutations after a rate-limit death (this happened once; they restored it).
 6. Audit before claiming installed: pull the APK from the device and compare SHA256 to the release file.
+
+## 8. Added after a gap check (things sections 0-7 did not say)
+
+- **Screen mode is still not 100%.** The owner's words: "the hacking thing we did still doesn't work 100%". On the
+  Screen route the probe logged `box:"text"` twice (15:04 and 15:11 IST on 29 Nov) while the owner said the prompt box
+  was empty, producing the glasses message "text typed at the laptop prompt - clear it first", and
+  `screen_unsettled`/`unknown_layout` verdicts. Not fixed; the channel route is the workaround, Screen stays the
+  default and the fallback. Evidence lives in `launcher_screen_verdict` / `launcher_screen_shape` log lines (row
+  classes only, no screen text: macOS Screen Recording is denied, so automatic screenshots are impossible). Layout
+  fixes already merged in rc.15/rc.16: per-cell width marks (PR #26), dialog read by its own chrome, screen-ready
+  route for auto/bypassPermissions.
+- **What recent releases contained:** rc.11-rc.14 reply-typing/link fixes; rc.15 screen-ready route, dialog-hook
+  guard, MCP Elicitation/ElicitationResult hooks, field layout log; rc.16 glasses link retried once on a voice tap
+  + copyable Link log (PR #28, with `LinkLog` ring and redaction), per-cell width marks, dialogs by their own chrome
+  (PR #26), ROADMAP.md rewrite (PR #27); rc.17 channel reply method (PR #32).
+- **CI facts:** CI runs on PRs and pushes to `release/**` only; the heavy suites (macOS/Windows/emulator installers)
+  run on rc tags (the Release workflow). `scripts/check-versions.mjs` forbids "0.8.0" outside an allowlist: ROADMAP.md
+  was added to `LEGACY_MENTIONS` for that reason (PR #27); any new doc that names 0.8.0 needs the same.
+- **The running session is this one:** the owner works inside `rk claude --resume Rokid-Coder` (Claude session id
+  36158e71-...). Restarting it kills background agents and ends the conversation, so ask first and finish handoffs
+  first. A plain `claude --resume` (without `rk`) has NO launcher and NO channel: glasses replies cannot reach it.
+- **Org vs personal Claude account:** ServiceNow account = channels blocked (stay on Screen); personal Claude Pro =
+  channels work. Mixed use on one Mac is possible: the choice is per `rk claude` start (settings.json read at
+  start).
+- **A queued SendFeedback draft** (about the /context denominator) exists locally; the owner did not want it. Ignore
+  it; do not send it.
+- **Credits/limits:** weekly Claude limit resets 2 Dec 13:30 IST; $20 emergency credits added 29 Nov; Codex has
+  its own credits (used for reviews, still available).
+- **Branch hygiene:** `docs/channel-reply-design`, `feat/channel-reply-computer`, `feat/channel-reply-phone` are
+  merged (PR #32) and may be deleted after asking; `docs/roadmap-*` branches likewise.
