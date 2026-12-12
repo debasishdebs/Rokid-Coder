@@ -1,119 +1,151 @@
 # Track several sessions from the phone, and choose the one on the glasses
 
-Status: design, for review. v2 work: it goes on its own branches and ships in its own release candidates, never into
-the 1.0.0 line. Nothing here is built yet.
+Status: design, revised after a Codex sol 6.2 review (2026-12-12). v2 work: its own branches and release candidates,
+never the 1.0.0 line. Nothing is built yet.
+
+Decisions marked **stand-in** were made by Codex sol 6.2 acting as the wearer for 30 minutes while they were away.
+The wearer confirms or overrides them on return.
 
 ## Why
 
-The wearer often runs more than one `rk claude` at once (this repo's session and another project's). Today the phone
-app shows nothing about sessions: it holds settings and a status line, and the sessions live only on the glasses'
-board. The wearer wants the phone to be where sessions are tracked and controlled, and to choose which one the glasses
-follow, because the glasses can follow one session at a time.
+The wearer often runs more than one `rk claude` at once. The phone app shows nothing about sessions today (settings and
+a status line); sessions live only on the glasses' board. The wearer wants the phone to be where sessions are tracked
+and controlled, and to choose which one the glasses follow, because the glasses follow one session at a time.
 
-## What the wearer said (2026-12-12)
+## What the wearer said
 
-- The Mac side stays as it is. Every `rk claude` is a session: a resume of an old conversation, a new conversation in
-  the same terminal, or a second terminal each appear in the phone's list. The Mac keeps reporting all of them and the
-  phone listens to all of them.
-- The phone lists the sessions. A toggle chooses which one the glasses show. The glasses show only that one. When the
-  toggle moves, the glasses app restarts on the new session.
-- Tapping a session opens a page on the phone with its history, context, reply and approvals, the same as on the
-  glasses, so a session can be controlled from either.
-- A session that needs an approval or asks a question while it is not the glasses' session needs the wearer on the
-  phone. It must notify the phone: **one notification per approval or question from a Claude session.**
+- The Mac side stays as it is. Every `rk claude` is a session (a resume, a new conversation in the same terminal, a
+  second terminal); the Mac reports all of them and the phone listens to all of them.
+- The phone lists the sessions. A toggle chooses the one the glasses show, and the glasses app restarts on the new one.
+- Tapping a session opens a phone page with history, context, reply and approvals, as on the glasses.
+- A session that needs an approval or question while it is not the glasses' session must notify the phone: one
+  notification per approval or question of a Claude session.
 
-## What exists today (release/1.0.0, read 2026-12-12)
+## What exists today (release/1.0.0)
 
-- agentd already reports every session to the phone. The phone's model is `AgentSession` (provider, id, title,
-  project, status, context, pending request, v2 fields); its key is `provider:id`.
-- The phone builds the board cards the glasses draw (`BoardCards.kt`, `BoardModel.kt`): a windowed list of session
-  rows with one row selected by the wearer's navigation, plus quiet, start and pair rows. So the glasses show a
-  board of all sessions today, and the wearer moves between them on the glasses.
-- The phone reaches the glasses over Nexus. The trusted native-apps route (`NativeAppContract`) can list and launch
-  glasses apps. It has no close or stop.
-- The settings screen says "Rokid Coder never alerts this phone". Notifications reverse that.
+- agentd reports every attached session to the phone (capped at 200 per provider; stale rows included). The phone model
+  is `AgentSession`; its key is `provider:id`, which does not say which computer. A same-id resume reuses the key; a
+  rebind to another id (a new conversation, `/clear`) is a new key. A session end first marks the row `DONE`; the phone
+  prunes old `DONE` rows later.
+- The phone builds the glasses board (`BoardCards`, `BoardModel`): a windowed list of session rows, one selected by the
+  wearer's navigation. Navigation and Enter read the full session store; alerts (approvals, questions, Done) reach the
+  glasses for any session through their own route (`AlertCoordinator`, `AlertDirector`); approvals answer by request or
+  alert id, questions by session key plus ids, and a reply uses the session captured when the interaction began.
+- The trusted native-apps route can list and launch glasses apps. It **rejects launching the app's own package**
+  (`NativeAppsController.launch`: `NOT_ALLOWED`), and the Rokid Coder glasses app hosts that controller. So the phone
+  cannot relaunch or close the glasses app through it.
+- The phone keeps one conversation slot and the daemon one open detail subscription per link: a phone history view
+  would replace the glasses' history today.
+- The settings screen says "Rokid Coder never alerts this phone".
 
 ## Pieces, in order
 
-Each piece ships on its own and gets its own design pass.
+Each ships on its own with its own design pass.
 
-1. **Sessions list, glasses toggle** (this document, below).
-2. **Session page, read-only:** history, context, status, the same data the glasses show.
-3. **Reply and approvals from the phone,** for any session, reusing what the phone already relays for the glasses.
-4. **Phone notifications** for approvals and questions of sessions not on the glasses.
+1. **Sessions list and the glasses toggle** (below).
+2. **Session page, read-only.** Needs its own conversation slot and detail subscription so it never replaces or closes
+   the glasses' history.
+3. **Reply and approvals from the phone**, for Claude and Codex, defined per provider. Replies have two paths today
+   (terminal `session_input` and v2 `followup`) with different availability and results; the page says which it uses.
+4. **Phone notifications** (below).
 
 ## Piece 1: the list and the toggle
 
-### Approaches considered
+### Approaches
 
-- **A. The phone decides (chosen).** The phone keeps the choice and sends the glasses only the chosen session. No Mac
-  or protocol change; a phone install, and a glasses install only if the glasses need a change.
-- **B. The Mac decides.** agentd marks one session as the glasses' and routes approvals and replies to it only, so
-  the choice survives the phone restarting. Needs a protocol change and Mac, phone and glasses installs. Not chosen:
-  the wearer's own description (Mac reports all, phone listens to all, glasses get one) is A.
-- **C. Both.** The cost of B for no extra benefit here.
+- **A. The phone decides (chosen).** The phone keeps the choice and sends the glasses only the chosen session. No Mac or
+  wire change.
+- **B. The Mac decides.** agentd marks one session and routes to it. A protocol change and Mac installs. Not chosen: the
+  wearer's own description (Mac reports all, phone listens to all, glasses get one) is A.
+- **C. Both.** B's cost for no gain.
 
-### Behaviour
+Piece 1 needs a phone install and a **glasses install**: the restart below can only come from inside the glasses app.
 
-- A Sessions screen on the phone: one row per session the Mac reports, with its name, project, status and context
-  use. A toggle on each row; at most one is on. The choice is saved on the phone as the session key
-  (`provider:id`) and survives the app restarting.
-- With a session chosen, the phone builds the glasses board from that one session only. The glasses show no other
-  rows. Switching the toggle changes which session the phone renders to the glasses.
-- With nothing chosen the board is what it is today (all sessions), so an upgrade changes nothing until the wearer
-  toggles.
-- When the chosen session ends, the glasses show "Pick a session on your phone" and nothing else. My call, and the
-  reason: silently moving the glasses to another session would send the wearer's next approval or reply to a session
-  they did not choose.
-- Approvals and questions of other sessions are not shown on the glasses and are never answered automatically. They
-  stay pending and the session's row on the phone says so ("1 waiting").
+### Scope and identity
 
-### The restart
+- One computer: the paired one. The saved choice is the computer's id plus the session key (`provider:id`), and every
+  action the glasses take is bound to the computer that reported the session. Several computers is a later piece.
+- The list shows what the phone receives, stale rows included, Claude and Codex. Both can be chosen for the glasses;
+  what the phone page can do per provider is piece 3.
+- A chosen session whose id changes (a `/clear`, a new conversation in the same terminal) is a different session: the
+  choice becomes "ended" (below), and the new one appears in the list to be chosen.
 
-The wearer asked for the glasses app to restart on a switch. The phone can launch the glasses app through the
-trusted route but cannot close it, and the phone already draws the board, so the plan is:
+### The choice and what the glasses show (stand-in: only the chosen session)
 
-1. Switch live: the phone sends the new session's board and the glasses redraw. No restart.
-2. Only if a device check shows the glasses keep stale state after a live switch: the phone launches the glasses app
-   again (the launch route exists) so it comes to the front fresh. A real close would need a change on the glasses
-   (the app finishing itself on a "session changed" message), which is a glasses install and is decided after the
-   device check, not before.
+The choice has four states, and they are different things:
+
+| State | Glasses show |
+|---|---|
+| Never chosen (also the state after an upgrade) | Today's board, all sessions |
+| Chosen, session live | That session only |
+| Chosen, waiting for the computer (before the first snapshot, or disconnected) | "Waiting for your computer"; never the all-session board |
+| Chosen, session ended (its row is gone; a `DONE` row still shows as Done) | "Pick a session on your phone" (stand-in), until the wearer picks another or taps "Use the board as before", which returns to *never chosen* |
+
+A disconnect is not an end. Only a snapshot that no longer has the session ends it.
+
+### Interactions: what a switch must do
+
+Filtering the board is not enough, because the glasses can reach other sessions by other routes. On a switch (and
+while a session is chosen):
+
+- The glasses show no alerts, cards, threads or navigation for any other session; those routes are filtered at the
+  source on the phone, not on the glasses.
+- Every glasses interaction already open on the old session is invalidated: approval and question cards, a reply being
+  dictated or typed. Delayed input from it cannot act on either session.
+- The old session's pending requests stay pending and actionable. They are not cancelled and not auto-answered. The
+  phone's alert tracking keeps all sessions (the filtered list must not be fed to `AlertDirector.onBoard`, which would
+  invalidate them); the old session's row on the phone says "1 waiting".
+
+### The restart (stand-in: required on every switch)
+
+The phone sends a `session_changed` message to the glasses app, which drops all its interaction state, restarts its
+UI process or activity stack, and reopens on the board of the chosen session. What exactly restarts (activity stack,
+the HUD service, the whole process) is settled by a short on-device spike before the plan fixes it, because the glasses
+cannot be relaunched through the native-apps route. A glasses app that does not understand `session_changed` (an old
+install) still gets the filtered board, and the phone says the glasses app needs updating.
 
 ### Not in piece 1
 
-The session page, replying, approving and notifying from the phone (pieces 2 to 4); a Mac change; any change to how
-Codex sessions are shown beyond listing them.
+The phone page, replying, approving and notifying from the phone; several computers; a Mac change.
 
-## Piece 4, recorded now so it is not lost
+## Piece 4: notifications (recorded now, designed in its own pass)
 
-- One notification per approval or question request of a Claude session that is not the glasses' session, keyed by the
-  request, so it is not repeated while the request is open and not lost when the phone reconnects.
-- The notification names the session and says "needs approval" or "has a question". It never carries the request's
-  text, the command or the reply.
-- It needs the Android notification permission and a setting. It reverses the settings screen's "never alerts this
-  phone", so that text changes with it.
+- One notification per approval or question request of a Claude session, keyed by the request id, so it is not repeated
+  while the request is open and not lost across reconnects. It is posted for a session not on the glasses, and also
+  for one the wearer switched away from while its request was pending.
+- Today the session summary carries no request id and v2 alert delivery has one display slot, so the source of "this
+  request exists" must be settled first: the existing alert frames, how queued requests, retries and reconnects reach the
+  phone, and when a notification clears (resolved or expired). Hiding off-session alerts on the glasses must not delay
+  a later request.
+- The notification names the session and says "needs approval" or "has a question"; never the request's text, a
+  command or a reply. It needs the notification permission and a setting, and it changes the settings text
+  "never alerts this phone".
 
 ## Tests
 
-- Choice: saved and restored; at most one on; an ended session clears it; a session key that never existed is
-  ignored.
-- Board: with a choice, only that session's rows; with none, today's board; the empty state when the chosen session
-  has ended.
-- The wire is untouched: the existing frame fixtures must not change.
-- Each branch has a mutation check (remove the filter, a test fails).
+- Choice: saved and restored; the four states and their transitions; at most one chosen; an id change ends the choice;
+  a disconnect does not.
+- Board and routes: with a choice, only that session's rows, alerts, cards and navigation; none chosen, today's board;
+  the wire fixtures do not change. Each branch has a mutation check.
+- A switch with an approval, a question and a reply open on the old session: old interactions are invalid, requests
+  stay pending, the phone's row says so.
+- Old glasses install with a new phone: the filtered board, and the "update the glasses app" message.
 
 ## Device checks
 
-- **S1:** two `rk claude` in two terminals both appear in the phone's list; a resume and a new conversation too.
-- **S2:** toggling moves the glasses to the other session with no stale rows, and approvals and replies go to the
-  session on the glasses only.
-- **S3:** the chosen session ending leaves the glasses on the empty state.
-- **S4:** a switch while an approval is pending on the old session leaves that approval pending and visible on the
-  phone row.
+- **S0 (before the plan):** the restart spike: which glasses lifecycle can be restarted from inside the app, and that it
+  reopens on the chosen session.
+- **S1:** two `rk claude` in two terminals, a resume and a new conversation all appear in the phone's list.
+- **S2:** rapid A to B to A switches with an approval, a question, a typed and a dictated reply open on A: nothing acts
+  on the wrong session, delayed input does nothing, A's request is still usable from the phone.
+- **S3:** the chosen session ending, `/clear` in its terminal, a same-id resume, and a reconnect before the first
+  snapshot each land in the right state of the table.
+- **S4:** a computer replaced or re-paired while a session is chosen.
+- **S5:** an unchanged v1 glasses install against the new phone.
 
-## Questions for the wearer
+## Calls made, for the wearer to check
 
-1. The glasses board lets the wearer move between sessions today. With a chosen session, should the glasses show only
-   that one (my reading of what you said), or should the toggle only choose which session the board opens on?
-2. When the chosen session ends: the empty state above, or the most recently active session?
-3. Is a live switch with no restart acceptable if the device check shows a clean redraw?
+1. Only the chosen session on the glasses (stand-in).
+2. The "ended" state is its own state, with an explicit way back to the old board (stand-in; the way back is my call).
+3. A restart on every switch, not a redraw (stand-in); the restart's exact scope is left to the spike.
+4. One computer in piece 1; Claude and Codex both selectable.
