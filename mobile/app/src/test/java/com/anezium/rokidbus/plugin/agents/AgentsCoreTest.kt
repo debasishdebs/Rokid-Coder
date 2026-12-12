@@ -56,6 +56,11 @@ class AgentsCoreTest {
         core.close()
         idle()
         AgentsRuntime.hudOpen = false
+        // The store and the saved choice are process-wide: leave them as a fresh app has them.
+        AgentsRuntime.store.closeConversation()
+        AgentsRuntime.store.clearLinkSessions(AgentProvider.AGENTD_PROVIDERS)
+        AgentsRuntime.store.setConnection(AgentProvider.CLAUDE, ConnectionState.DISCONNECTED)
+        AgentsConfigStore(RuntimeEnvironment.getApplication()).saveGlassesChoice(GlassesChoice.NEVER)
     }
 
     private fun idle() = ShadowLooper.idleMainLooper()
@@ -197,6 +202,73 @@ class AgentsCoreTest {
     private var monitoring = true
 
     /** The service's healer on [linkCore], which starts with the link up: a tap then reuses it. */
+    // ----------------------------------------------------------- the session the glasses follow
+
+    private val alpha = AgentSession(id = "a", provider = AgentProvider.CLAUDE, title = "Alpha", status = AgentStatus.WORKING)
+    private val beta = AgentSession(id = "b", provider = AgentProvider.CLAUDE, title = "Beta", status = AgentStatus.IDLE)
+
+    private fun choose(session: AgentSession) =
+        AgentsConfigStore(RuntimeEnvironment.getApplication()).saveGlassesChoice(GlassesChoice(key = session.key))
+
+    private fun report(vararg sessions: AgentSession) {
+        AgentsRuntime.store.setConnection(AgentProvider.CLAUDE, ConnectionState.CONNECTED)
+        AgentsRuntime.store.replaceLinkSessions(AgentProvider.AGENTD_PROVIDERS, sessions.toList(), machineId = null)
+        // The board redraws after a short settle, so let that time pass.
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+    }
+
+    @Test
+    fun with_a_chosen_session_the_board_lists_only_it() {
+        report(alpha, beta)
+        choose(alpha)
+        glasses.open()
+        idle()
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Alpha"))
+        assertFalse(board, board.contains("Beta"))
+    }
+
+    @Test
+    fun navigation_and_enter_cannot_reach_another_session() {
+        report(alpha, beta)
+        choose(alpha)
+        glasses.open()
+        repeat(6) {
+            core.onInput(key(KeyEvent.KEYCODE_DPAD_DOWN))
+            idle()
+            assertFalse(text(lastCard()).contains("Beta"))
+        }
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+        assertFalse(text(lastCard()).contains("Beta"))
+    }
+
+    @Test
+    fun never_chosen_keeps_todays_board() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Alpha") && board.contains("Beta"))
+    }
+
+    @Test
+    fun waiting_and_ended_show_their_card_not_the_board() {
+        choose(alpha)
+        glasses.open()
+        idle()
+        assertTrue(text(lastCard()), text(lastCard()).contains(BoardModel.WAITING_COMPUTER))
+
+        report(beta)
+        assertTrue(text(lastCard()), text(lastCard()).contains(BoardModel.PICK_ON_PHONE))
+        assertFalse(text(lastCard()), text(lastCard()).contains("Beta"))
+
+        report(alpha, beta)
+        assertTrue(text(lastCard()), text(lastCard()).contains("Alpha"))
+    }
+
     private fun attachHealer(): GlassesLinkHealer =
         GlassesLinkHealer(healerScope, linkCore, enabled = { monitoring }).also {
             linkCore.onLinkState = it::onLinkState

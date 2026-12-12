@@ -20,6 +20,10 @@ object BoardModel {
     private const val TRAIL_ITEMS = 8
     private const val TRAIL_ITEM_CHARS = 24
 
+    /** What the glasses say when the session the wearer chose has not reported yet, or has ended. */
+    const val WAITING_COMPUTER = "Waiting for your computer"
+    const val PICK_ON_PHONE = "Pick a session on your phone"
+
     /** The marker on a session whose hidden approval or question still waits for the wearer. */
     const val PENDING_TAG = "1 waiting"
 

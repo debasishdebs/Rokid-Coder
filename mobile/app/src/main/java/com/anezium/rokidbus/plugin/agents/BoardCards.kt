@@ -54,6 +54,14 @@ internal object BoardCards {
         )
     }
 
+    /** The board of a chosen session that is not on the list: one line saying why, and what to do. */
+    fun choiceCard(text: String): NexusCard = NexusCard(
+        title = "Rokid Coder",
+        lines = emptyList(),
+        richLines = listOf(NexusCardLine(text = text, tone = NexusRowTone.DIM)),
+        handlesBack = true,
+    )
+
     /** The HUD does not scroll: a window of rows around the selection. */
     fun <T> windowedRows(
         items: List<T>,

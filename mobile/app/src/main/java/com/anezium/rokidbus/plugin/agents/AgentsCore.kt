@@ -278,7 +278,8 @@ class AgentsCore(
                 AgentsRuntime.store.sessions,
                 AgentsRuntime.store.connections,
                 AgentsRuntime.store.conversation,
-            ) { _, connections, conversation -> connections to conversation }
+                AgentsRuntime.store.snapshotSeen,
+            ) { _, connections, conversation, _ -> connections to conversation }
                 .collectLatest { (connections, conversation) ->
                     // A busy agent changes state on every tool call, and each
                     // change used to redraw the glasses immediately: watching
@@ -309,6 +310,15 @@ class AgentsCore(
                 .map { items -> items.map { it.id to it.sessionKey } }
                 .distinctUntilChanged()
                 .collect { if (surfaceShown) render(show = false) }
+        }
+        serviceScope.launch {
+            // The saved choice learns when its session ended, and when the same key comes back.
+            combine(AgentsRuntime.store.sessions, AgentsRuntime.store.snapshotSeen) { sessions, seen -> sessions to seen }
+                .collect { (sessions, seen) ->
+                    val choice = configStore.glassesChoice()
+                    val current = choice.reconcile(sessions, seen)
+                    if (current != choice) configStore.saveGlassesChoice(current)
+                }
         }
         stopFollowingRemovals = controlSender.follow(AgentsRuntime.store)
         // A session holding a kept id keeps its owner record.
@@ -612,8 +622,10 @@ class AgentsCore(
         // Two virtual rows frame the sessions: the Quiet toggle above and the
         // start-an-agent door below. The ring walks a circle, so the door is
         // one tap UP from the Quiet row instead of the whole board away.
+        val visible = glassesVisibility()
+        if (visible.view == GlassesView.WAITING || visible.view == GlassesView.ENDED) return
         selectedKey = BoardModel.step(
-            AgentsRuntime.store.sessions.value.map { it.key },
+            visible.sessions.map { it.key },
             selectedKey,
             delta,
             pair = pairRowShown(),
@@ -623,7 +635,9 @@ class AgentsCore(
 
     /** ENTER means "deal with this": answer what is waiting, or read the rest. */
     private fun enterSelected() {
-        val sessions = AgentsRuntime.store.sessions.value
+        val visible = glassesVisibility()
+        if (visible.view == GlassesView.WAITING || visible.view == GlassesView.ENDED) return
+        val sessions = visible.sessions
         if (selectedKey == BoardModel.QUIET_KEY) {
             configStore.setQuiet(!configStore.isQuiet())
             render(show = false)
@@ -1126,8 +1140,33 @@ class AgentsCore(
         return AlertNotices.outputReader(alert, session, segments)
     }
 
+    /**
+     * What the glasses may show of the session list, by the session the wearer chose on the phone. The
+     * board, the walk along it and Enter all read the list through here, so no route reaches a session
+     * that was not chosen.
+     */
+    private fun glassesVisibility(): GlassesVisibility {
+        val choice = configStore.glassesChoice()
+        val linkUp = choice.provider?.let {
+            AgentsRuntime.store.connections.value[it]?.state == ConnectionState.CONNECTED
+        } ?: false
+        return choice.resolve(AgentsRuntime.store.sessions.value, AgentsRuntime.store.snapshotSeen.value, linkUp)
+    }
+
     private fun sessionsCard(): NexusCard {
-        val sessions = AgentsRuntime.store.sessions.value
+        val visible = glassesVisibility()
+        when (visible.view) {
+            GlassesView.WAITING -> {
+                boardSessions = emptyList()
+                return BoardCards.choiceCard(BoardModel.WAITING_COMPUTER)
+            }
+            GlassesView.ENDED -> {
+                boardSessions = emptyList()
+                return BoardCards.choiceCard(BoardModel.PICK_ON_PHONE)
+            }
+            GlassesView.ALL, GlassesView.SESSION -> Unit
+        }
+        val sessions = visible.sessions
         boardSessions = sessions
         val board = BoardCards.sessionsCard(
             sessions = sessions,
