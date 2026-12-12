@@ -139,7 +139,10 @@ internal class AgentdLinks(context: Context) : CoderCommands {
     private var stopFollowingDepartures: (() -> Unit)? = null
     private val alertDirector by lazy {
         AlertDirector(
-            coordinator = AlertCoordinator(System::currentTimeMillis),
+            coordinator = AlertCoordinator(
+                clock = System::currentTimeMillis,
+                onGlasses = { sessionKey -> configStore.glassesChoice().showsOnGlasses(sessionKey) },
+            ),
             write = { line -> writeToAgentd(line) },
             secure = { AgentsRuntime.link.value?.secure == true },
             glasses = { AgentsRuntime.alertGlasses },

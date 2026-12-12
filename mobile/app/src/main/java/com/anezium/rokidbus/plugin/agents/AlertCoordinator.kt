@@ -27,6 +27,12 @@ import java.util.UUID
 class AlertCoordinator(
     private val clock: () -> Long,
     private val newMsgId: () -> String = { UUID.randomUUID().toString() },
+    /**
+     * Whether the glasses may show an alert of this session key. One that may not never reaches the glasses
+     * (no band, no card, no sound); an approval or question of it is kept as a hidden item, so it stays
+     * pending and its session's row says so.
+     */
+    private val onGlasses: (String) -> Boolean = { true },
 ) {
     sealed interface Effect {
         /** A fresh band for [alert], replacing any band up now. */
@@ -92,6 +98,10 @@ class AlertCoordinator(
     val current: AgentdAction.Alert? get() = episode?.alert
 
     fun onAlert(alert: AgentdAction.Alert): List<Effect> {
+        if (!onGlasses(alert.sessionKey)) {
+            keepForMenu(alert)
+            return emptyList()
+        }
         val up = episode?.takeIf { it.alert.id == alert.id }
         return when (alert.reason) {
             AlertReason.NEW -> show(alert, wake = true, sound = true)

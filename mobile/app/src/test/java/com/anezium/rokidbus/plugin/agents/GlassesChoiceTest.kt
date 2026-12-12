@@ -100,6 +100,13 @@ class GlassesChoiceTest {
     }
 
     @Test
+    fun alerts_show_on_the_glasses_only_for_the_chosen_session() {
+        assertTrue(GlassesChoice.NEVER.showsOnGlasses("claude:a"))
+        assertTrue(choice(a).showsOnGlasses("claude:a"))
+        assertFalse(choice(a).showsOnGlasses("claude:b"))
+    }
+
+    @Test
     fun garbage_json_reads_as_never() {
         assertEquals(GlassesChoice.NEVER, GlassesChoice.fromJson(null))
         assertEquals(GlassesChoice.NEVER, GlassesChoice.fromJson("{"))

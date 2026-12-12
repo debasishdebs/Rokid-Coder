@@ -26,6 +26,9 @@ internal data class GlassesChoice(
         }
     }.toString()
 
+    /** Whether the glasses may show an alert of [sessionKey]: always when nothing was chosen. */
+    fun showsOnGlasses(sessionKey: String): Boolean = provider == null || key == sessionKey
+
     fun matches(session: AgentSession): Boolean =
         key != null && session.key == key &&
             (machineId == null || session.machineId == null || session.machineId == machineId)

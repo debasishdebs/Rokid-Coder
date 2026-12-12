@@ -96,6 +96,41 @@ class AlertCoordinatorTest {
         }
     }
 
+    // ------------------------------------------------------------ alerts of a session not on the glasses
+
+    @Test
+    fun an_approval_of_a_session_not_on_the_glasses_is_not_shown_and_stays_pending() {
+        val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { it == "claude:chosen" })
+        val effects = coordinator.onAlert(alert(id = "X", sessionKey = "claude:other"))
+        assertEquals(emptyList<Effect>(), effects)
+        assertEquals(listOf("X"), coordinator.hiddenAlerts().map { it.id })
+        assertNull(coordinator.current)
+    }
+
+    @Test
+    fun a_question_is_kept_pending_too_and_a_done_alert_is_dropped() {
+        val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { false })
+        assertEquals(emptyList<Effect>(), coordinator.onAlert(alert(id = "Q", kind = AlertKind.QUESTION)))
+        assertEquals(emptyList<Effect>(), coordinator.onAlert(alert(id = "D", kind = AlertKind.DONE)))
+        assertEquals(listOf("Q"), coordinator.hiddenAlerts().map { it.id })
+    }
+
+    @Test
+    fun an_alert_of_the_chosen_session_is_shown_as_before() {
+        val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { it == "claude:chosen" })
+        val effects = coordinator.onAlert(alert(id = "X", sessionKey = "claude:chosen"))
+        assertEquals(listOf(Effect.Show::class), effects.map { it::class })
+        assertEquals(emptyList<AgentdAction.Alert>(), coordinator.hiddenAlerts())
+    }
+
+    @Test
+    fun agentds_close_of_an_off_glasses_item_ends_it() {
+        val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { false })
+        coordinator.onAlert(alert(id = "X"))
+        coordinator.onAlertClosed("X", "resolved")
+        assertEquals(emptyList<AgentdAction.Alert>(), coordinator.hiddenAlerts())
+    }
+
     // ------------------------------------------------------------ synthetic alerts
 
     private fun alert(
