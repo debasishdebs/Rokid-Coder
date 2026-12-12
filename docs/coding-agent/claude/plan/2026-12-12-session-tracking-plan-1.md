@@ -79,9 +79,9 @@
 
 **Interfaces:**
 - Consumes: Task 1's `GlassesChoice`.
-- Produces: `AgentSessionStore.snapshotSeen: StateFlow<Set<AgentProvider>>` (a provider is added when its snapshot is applied; kept across link drops, reset only with the process); `AgentsConfigStore.glassesChoice(): GlassesChoice` and `saveGlassesChoice(choice: GlassesChoice)` under a new `KEY_GLASSES_CHOICE = "glasses.choice"`, following `alertSettings()`.
+- Produces: `AgentSessionStore.snapshotSeen: StateFlow<Set<AgentProvider>>` (a provider is added when its snapshot is applied and removed when its board is cleared by a dropped link: an emptied board is not a snapshot); `AgentsConfigStore.glassesChoice(): GlassesChoice` and `saveGlassesChoice(choice: GlassesChoice)` under a new `KEY_GLASSES_CHOICE = "glasses.choice"`, following `alertSettings()`.
 
-- [ ] **Step 1: Failing tests:** `snapshot_seen_gains_the_provider_when_its_snapshot_is_applied`, `snapshot_seen_survives_a_link_drop`; `the_choice_is_saved_and_loaded`, `no_saved_choice_is_never`, `forgetting_the_computer_clears_the_choice` (assert where the store clears the pairing; the choice must go with it).
+- [ ] **Step 1: Failing tests:** `snapshot_seen_gains_the_provider_when_its_snapshot_is_applied`, `a_cleared_board_is_not_a_snapshot`; `the_choice_is_saved_and_loaded`, `no_saved_choice_is_never`, `forgetting_the_computer_clears_the_choice` (assert where the store clears the pairing; the choice must go with it).
 - [ ] **Step 2: Run** both classes; expected FAIL.
 - [ ] **Step 3: Implement** in `AgentSessionStore` where snapshots replace a provider's bucket (`:232-263` region) and in `AgentsConfigStore` beside `saveAlertSettings`; clear the choice in the same place the store clears the pairing.
 - [ ] **Step 4: Run; expected PASS.**

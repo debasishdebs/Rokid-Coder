@@ -43,12 +43,20 @@ open class AgentSessionStore {
         AgentProvider.values().associateWith { ProviderConnectionState() },
     )
 
+    private val _snapshotSeen = MutableStateFlow<Set<AgentProvider>>(emptySet())
     private val _conversation = MutableStateFlow<AgentConversation?>(null)
     private val _approvals = MutableStateFlow<List<AgentApproval>>(emptyList())
     private val _linkMachine = MutableStateFlow<LinkMachine?>(null)
 
     val approvals: StateFlow<List<AgentApproval>> = _approvals.asStateFlow()
     val sessions: StateFlow<List<AgentSession>> = _sessions.asStateFlow()
+
+    /**
+     * The providers a snapshot has arrived for and that have not been emptied since. A provider that is
+     * not here has said nothing yet (or its board was cleared by a dropped link), so its absent sessions
+     * are not sessions that ended.
+     */
+    val snapshotSeen: StateFlow<Set<AgentProvider>> = _snapshotSeen.asStateFlow()
 
     private val departureListeners = CopyOnWriteArrayList<(String) -> Unit>()
 
@@ -154,6 +162,8 @@ open class AgentSessionStore {
         sessions.filter { it.provider == provider }.forEach { replacement[it.id] = it }
         providerSessions[provider] = replacement
         publish(nowMs)
+        // After the sessions, so a reader never sees a snapshot's absence before its sessions.
+        _snapshotSeen.value = _snapshotSeen.value + provider
     }
 
     /** A `session_removed` agentd sent for [sessionKey], over a live link from [machineId]. */
@@ -258,6 +268,7 @@ open class AgentSessionStore {
             // A departure keeps its record until a listener has heard it.
             sweepOwners(keep = departed)
             publish(nowMs)
+            _snapshotSeen.value = _snapshotSeen.value + providers
             departed
         }
         departed.forEach { announceDeparture(it, machineId) }
@@ -271,6 +282,8 @@ open class AgentSessionStore {
     @Synchronized
     fun clearLinkSessions(providers: Set<AgentProvider>, nowMs: Long = System.currentTimeMillis()) {
         providers.forEach { provider -> providerSessions[provider] = linkedMapOf() }
+        // An emptied board is not a snapshot: the sessions it lost have not been said to end.
+        _snapshotSeen.value = _snapshotSeen.value - providers
         // What is pinned stays, for the machine's next snapshot to settle.
         sweepOwners()
         publish(nowMs)
