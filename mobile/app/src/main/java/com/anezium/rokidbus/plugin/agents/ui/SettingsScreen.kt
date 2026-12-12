@@ -327,6 +327,7 @@ private fun SessionsCard(state: SettingsUiState, actions: SettingsActions) {
                 checked = row.onGlasses,
                 onChange = { on -> actions.onChooseGlassesSession(if (on) row.key else null) },
                 tag = "session_${row.key}",
+                enabled = !row.ended || row.onGlasses,
             )
         }
         if (state.glassesChoice.provider != null) {

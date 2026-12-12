@@ -321,6 +321,11 @@ class AgentsCore(
                     val choice = configStore.glassesChoice()
                     val current = choice.reconcile(sessions, seen)
                     if (current != choice) configStore.saveGlassesChoice(current)
+                    if (current.ended && !choice.ended) {
+                        // The session the glasses follow ended (an exit, a /clear): its menu, reply and cards go too.
+                        endGlassesInteractions()
+                        if (surfaceShown) render(show = false)
+                    }
                 }
         }
         stopFollowingRemovals = controlSender.follow(AgentsRuntime.store)
@@ -652,7 +657,8 @@ class AgentsCore(
     /** Everything the wearer had open on the glasses, and what is in flight for it, ends. */
     private fun endGlassesInteractions() {
         screen.stopVoice()
-        screen.clear()
+        // A guided pairing card is about the computer, not about a session: it stays.
+        if (screen.kind != ActiveCard.Kind.PAIRING) screen.clear()
         leaveConversation()
         launch = null
         launchNote = null

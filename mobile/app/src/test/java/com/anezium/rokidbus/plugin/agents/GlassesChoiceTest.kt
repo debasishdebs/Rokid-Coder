@@ -63,11 +63,23 @@ class GlassesChoiceTest {
     }
 
     @Test
-    fun a_done_row_is_still_that_session() {
+    fun a_done_row_means_the_session_ended() {
+        // agentd marks a Claude session done when it exits or is cleared, and keeps the row for half an hour.
         val done = session("a", status = AgentStatus.DONE)
         val shown = choice(a).resolve(listOf(done, b), both, linkUp = true)
-        assertEquals(GlassesView.SESSION, shown.view)
-        assertEquals(listOf(done), shown.sessions)
+        assertEquals(GlassesView.ENDED, shown.view)
+        assertTrue(shown.sessions.isEmpty())
+        assertTrue(choice(a).reconcile(listOf(done, b), both).ended)
+    }
+
+    @Test
+    fun a_done_row_that_runs_again_shows_the_session_again() {
+        val done = session("a", status = AgentStatus.DONE)
+        val ended = choice(a).reconcile(listOf(done), both)
+        assertTrue(ended.ended)
+        val resumed = session("a", status = AgentStatus.IDLE)
+        assertEquals(GlassesView.SESSION, ended.resolve(listOf(resumed), both, linkUp = true).view)
+        assertFalse(ended.reconcile(listOf(resumed), both).ended)
     }
 
     @Test
@@ -104,6 +116,8 @@ class GlassesChoiceTest {
         assertTrue(GlassesChoice.NEVER.showsOnGlasses("claude:a"))
         assertTrue(choice(a).showsOnGlasses("claude:a"))
         assertFalse(choice(a).showsOnGlasses("claude:b"))
+        // Once the chosen session ended, nothing of it reaches the glasses either.
+        assertFalse(choice(a).copy(ended = true).showsOnGlasses("claude:a"))
     }
 
     @Test

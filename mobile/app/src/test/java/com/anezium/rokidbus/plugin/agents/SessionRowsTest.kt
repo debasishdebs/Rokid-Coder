@@ -45,6 +45,17 @@ class SessionRowsTest {
     }
 
     @Test
+    fun an_ended_session_is_marked_and_is_never_on_the_glasses() {
+        val gone = session("a1", status = AgentStatus.DONE)
+        val row = sessionRows(listOf(gone), GlassesChoice(key = gone.key), emptySet()).single()
+        assertTrue(row.ended)
+        assertFalse(row.onGlasses)
+        assertTrue(row.detail.contains("ended"))
+        assertFalse(sessionRows(listOf(session("b1")), GlassesChoice.NEVER, emptySet()).single().ended)
+        assertTrue(glassesLine(GlassesChoice(key = gone.key), listOf(row)).contains("not running"))
+    }
+
+    @Test
     fun a_pending_request_marks_the_row_waiting() {
         val a = session("a1"); val b = session("b1", pending = true); val c = session("c1")
         val rows = sessionRows(listOf(a, b, c), GlassesChoice.NEVER, pendingKeys = setOf(c.key))

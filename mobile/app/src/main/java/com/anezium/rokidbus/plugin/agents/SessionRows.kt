@@ -8,6 +8,8 @@ internal data class SessionRow(
     val detail: String,
     val waiting: Boolean,
     val onGlasses: Boolean,
+    /** The session has ended: it cannot be given to the glasses. */
+    val ended: Boolean,
     /** The first characters of the id, so two sessions with one title can be told apart. */
     val tag: String,
 )
@@ -31,7 +33,8 @@ internal fun sessionRows(
         title = session.displayTitle,
         detail = parts.joinToString(" \u00b7 "),
         waiting = waiting,
-        onGlasses = choice.provider != null && choice.matches(session),
+        onGlasses = choice.provider != null && choice.runs(session),
+        ended = session.status == AgentStatus.DONE,
         tag = session.id.take(TAG_CHARS),
     )
 }
@@ -54,7 +57,7 @@ private fun statusWord(status: AgentStatus) = when (status) {
     AgentStatus.WORKING -> "working"
     AgentStatus.NEEDS_YOU -> "needs you"
     AgentStatus.IDLE -> "idle"
-    AgentStatus.DONE -> "done"
+    AgentStatus.DONE -> "ended"
     AgentStatus.ERROR -> "error"
 }
 

@@ -79,9 +79,12 @@ The choice has four states, and they are different things:
 | Never chosen (also the state after an upgrade) | Today's board, all sessions |
 | Chosen, session live | That session only |
 | Chosen, waiting for the computer (before the first snapshot, or disconnected) | "Waiting for your computer"; never the all-session board |
-| Chosen, session ended (its row is gone; a `DONE` row still shows as Done) | "Pick a session on your phone" (stand-in), until the wearer picks another or taps "Use the board as before", which returns to *never chosen* |
+| Chosen, session ended (its row is gone, or marked `done`: agentd marks a Claude session done when it exits or is cleared and keeps the row 30 minutes) | "Pick a session on your phone" (stand-in), until the wearer picks another or taps "Use the board as before", which returns to *never chosen* |
 
-A disconnect is not an end. Only a snapshot that no longer has the session ends it.
+A disconnect is not an end. Only a snapshot that no longer lists the session as running ends it: it is gone, or marked
+`done` (an exit or a `/clear`, which is how a new conversation starts). The device test of 12 Dec found the first
+version treating a `done` row as still alive: the glasses kept its menu, reply and model options for up to 30 minutes
+after the terminal was exited. When the chosen session ends, what the glasses had open for it closes at once.
 
 ### Interactions: what a switch must do
 
