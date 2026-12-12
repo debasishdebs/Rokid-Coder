@@ -27,6 +27,12 @@ import java.util.UUID
 class AlertCoordinator(
     private val clock: () -> Long,
     private val newMsgId: () -> String = { UUID.randomUUID().toString() },
+    /**
+     * Whether the glasses may show an alert of this session key. One that may not never reaches the glasses
+     * (no band, no card, no sound); an approval or question of it is kept as a hidden item, so it stays
+     * pending and its session's row says so.
+     */
+    private val onGlasses: (String) -> Boolean = { true },
 ) {
     sealed interface Effect {
         /** A fresh band for [alert], replacing any band up now. */
@@ -92,6 +98,13 @@ class AlertCoordinator(
     val current: AgentdAction.Alert? get() = episode?.alert
 
     fun onAlert(alert: AgentdAction.Alert): List<Effect> {
+        if (!onGlasses(alert.sessionKey)) {
+            keepForMenu(alert)
+            // agentd keeps one alert in its slot and retries it until the phone says it was shown; an approval
+            // cannot displace an approval. The glasses never show this one, so say it was taken: agentd parks it,
+            // and the chosen session's alerts are not held up behind it.
+            return listOf(shown(alert.id))
+        }
         val up = episode?.takeIf { it.alert.id == alert.id }
         return when (alert.reason) {
             AlertReason.NEW -> show(alert, wake = true, sound = true)
@@ -108,6 +121,24 @@ class AlertCoordinator(
                 emptyList()
             }
         }
+    }
+
+    /**
+     * The wearer chose another session for the glasses: the band and the cards of every other session leave
+     * the glasses. What they still wait on is not answered or cancelled: it joins the hidden items, so the
+     * session's row on the phone says it is waiting, and agentd keeps holding it.
+     */
+    fun onGlassesChoiceChanged(): List<Effect> {
+        val effects = mutableListOf<Effect>()
+        episode?.takeIf { !onGlasses(it.alert.sessionKey) }?.let { up ->
+            keepForMenu(up.alert)
+            episode = null
+            effects += Effect.Hide
+        }
+        // A card that goes keeps its request: what it waits on is still pending, from the phone.
+        cards.values.filter { !onGlasses(it.sessionKey) }.forEach(::keepForMenu)
+        effects += invalidateWhere { !onGlasses(it.sessionKey) }
+        return effects
     }
 
     /** The hidden approval or question of [sessionKey], if one is still pending. */

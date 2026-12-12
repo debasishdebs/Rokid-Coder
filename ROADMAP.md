@@ -27,6 +27,11 @@ Last updated: 2026-11-20.
 
 ### Toward 2.0
 
+**In progress, not in a release yet: sessions on the phone.** The phone lists every session the computer reports and
+chooses the one session the glasses follow, restarting the glasses screen on the new one (design and plan:
+`docs/coding-agent/claude/plan/2026-12-12-session-tracking-design.md`). The session page, replying and approving from
+the phone, and phone notifications follow as their own pieces.
+
 | | Version | Theme | What is in it |
 |---|---|---|---|
 | ❌ | 1.1.0 | Link guard | Leave the glasses link alone while Rokid's own apps use it, and say "link busy" instead of failing. (Known issue KI-1.) |

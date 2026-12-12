@@ -167,6 +167,7 @@ class CoderService : Service(), HubForegroundHost {
         // The switch alone changes whether the glasses are chased: the link state does not move with it.
         monitoringWatch = config.watchMonitoring { glassesHealer.onMonitoringChanged() }
         agents = AgentsCore(hub.surface, this).also(AgentsCore::start)
+        CoderRuntime.attachGlassesChooser { key -> agents?.chooseGlassesSession(key) }
         CoderRuntime.attachCore(hub)
         CoderRuntime.attach(agentdLinks)
         agentdLinks.reconcile()
@@ -196,6 +197,7 @@ class CoderService : Service(), HubForegroundHost {
         healer = null
         CoderRuntime.attachHealer(null)
         if (core != null) CoderRuntime.attachCore(null)
+        CoderRuntime.attachGlassesChooser(null)
         agents?.close()
         agents = null
         core?.close()

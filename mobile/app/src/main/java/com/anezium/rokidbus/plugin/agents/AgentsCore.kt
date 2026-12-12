@@ -24,6 +24,8 @@ import com.anezium.rokidbus.phone.TtsCallbacks
 import com.anezium.rokidbus.shared.EditableSurfaceField
 import com.anezium.rokidbus.shared.plugin.NexusInputEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -40,6 +42,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
 import com.anezium.rokidbus.plugin.agents.service.CoderRuntime
+import com.anezium.rokidbus.plugin.agents.service.LinkLog
 import com.anezium.rokidbus.plugin.agents.service.LinkEnsure
 
 /**
@@ -278,7 +281,8 @@ class AgentsCore(
                 AgentsRuntime.store.sessions,
                 AgentsRuntime.store.connections,
                 AgentsRuntime.store.conversation,
-            ) { _, connections, conversation -> connections to conversation }
+                AgentsRuntime.store.snapshotSeen,
+            ) { _, connections, conversation, _ -> connections to conversation }
                 .collectLatest { (connections, conversation) ->
                     // A busy agent changes state on every tool call, and each
                     // change used to redraw the glasses immediately: watching
@@ -309,6 +313,15 @@ class AgentsCore(
                 .map { items -> items.map { it.id to it.sessionKey } }
                 .distinctUntilChanged()
                 .collect { if (surfaceShown) render(show = false) }
+        }
+        serviceScope.launch {
+            // The saved choice learns when its session ended, and when the same key comes back.
+            combine(AgentsRuntime.store.sessions, AgentsRuntime.store.snapshotSeen) { sessions, seen -> sessions to seen }
+                .collect { (sessions, seen) ->
+                    val choice = configStore.glassesChoice()
+                    val current = choice.reconcile(sessions, seen)
+                    if (current != choice) configStore.saveGlassesChoice(current)
+                }
         }
         stopFollowingRemovals = controlSender.follow(AgentsRuntime.store)
         // A session holding a kept id keeps its owner record.
@@ -366,6 +379,10 @@ class AgentsCore(
     }
 
     override fun onOpen(openType: String) {
+        // The screen is open again, by the restart or by the wearer: nothing is left to wait for.
+        restartJob?.cancel()
+        restartJob = null
+        restartClosed = null
         surface = glasses
         onSurfaceRejected = null
         surfaceShown = true
@@ -404,6 +421,7 @@ class AgentsCore(
     }
 
     override fun onClose() {
+        restartClosed?.complete(Unit)
         ageTicker?.cancel()
         ageTicker = null
         digestFlush?.cancel()
@@ -427,7 +445,13 @@ class AgentsCore(
         onSurfaceRejected = null
     }
 
-    override fun onInput(event: NexusInputEvent) = screen.onInput(event)
+    /** Input that was already on its way while the screen restarts belongs to the screen that is going. */
+    private fun restarting() = restartJob?.isActive == true
+
+    override fun onInput(event: NexusInputEvent) {
+        if (restarting()) return
+        screen.onInput(event)
+    }
 
     /** The board, the launcher and an open conversation: no card of theirs is on screen. */
     private fun onBoardInput(event: NexusInputEvent) {
@@ -606,14 +630,83 @@ class AgentsCore(
         if (surfaceShown) render(show = false) else attemptAdoption()
     }
 
+    // ------------------------------------------------- the session the glasses follow
+
+    /**
+     * The wearer chose [key] on the phone as the one session the glasses show; null goes back to the
+     * board of every session. Whatever the glasses had open for another session ends with the switch, and
+     * so does anything still on its way (a heard reply, a typed one, a late result): none can act on either
+     * session. Requests the old session still waits on stay pending, answerable from the phone.
+     */
+    @MainThread
+    fun chooseGlassesSession(key: String?) {
+        val old = configStore.glassesChoice()
+        val next = GlassesChoice.choosing(key, AgentsRuntime.store.sessions.value)
+        if (next.key == old.key && next.machineId == old.machineId) return
+        configStore.saveGlassesChoice(next)
+        endGlassesInteractions()
+        AgentsRuntime.alertDirector?.onGlassesChoiceChanged()
+        restartGlassesSurface()
+    }
+
+    /** Everything the wearer had open on the glasses, and what is in flight for it, ends. */
+    private fun endGlassesInteractions() {
+        screen.stopVoice()
+        screen.clear()
+        leaveConversation()
+        launch = null
+        launchNote = null
+        awaitingReplyForKey = null
+        pendingReplyRequestId = null
+        replyAttempt += 1
+        selectedKey = null
+        syncThinkingTicker()
+    }
+
+    private var restartClosed: CompletableDeferred<Unit>? = null
+    private var restartJob: Job? = null
+
+    /**
+     * A fresh start of the glasses screen on the chosen session, as the wearer asked: the HUD is closed
+     * and the phone adopts it again, which makes the glasses open a new screen with none of the old
+     * session's state. With the HUD closed there is nothing to restart: the next open shows the choice.
+     * A second switch during a restart replaces it. The hub's close report ends the wait, and a lost one
+     * is covered by [RESTART_CLOSE_WAIT_MS].
+     */
+    private fun restartGlassesSurface() {
+        // A restart under way reopens on whatever is chosen by then; a second one would cancel its reopen.
+        if (restartJob?.isActive == true) return
+        if (!surfaceShown) {
+            LinkLog.i("glasses restart skipped: hud closed")
+            return
+        }
+        val closed = CompletableDeferred<Unit>()
+        restartClosed = closed
+        LinkLog.i("glasses restart: hide")
+        surface?.hide()
+        restartJob = serviceScope.launch {
+            val reported = withTimeoutOrNull(RESTART_CLOSE_WAIT_MS) { closed.await() } != null
+            LinkLog.i("glasses restart: closed reported=$reported")
+            if (restartClosed === closed) restartClosed = null
+            // A close the hub never reported: the HUD was told to hide, so it counts as closed.
+            if (surfaceShown) onClose()
+            delay(RESTART_REOPEN_GAP_MS)
+            LinkLog.i("glasses restart: reopen")
+            // The wearer may have opened it meanwhile: then the board is just redrawn.
+            showBoard()
+        }
+    }
+
     // -------------------------------------------------------------- selection
 
     private fun moveSelection(delta: Int) {
         // Two virtual rows frame the sessions: the Quiet toggle above and the
         // start-an-agent door below. The ring walks a circle, so the door is
         // one tap UP from the Quiet row instead of the whole board away.
+        val visible = glassesVisibility()
+        if (visible.view == GlassesView.WAITING || visible.view == GlassesView.ENDED) return
         selectedKey = BoardModel.step(
-            AgentsRuntime.store.sessions.value.map { it.key },
+            visible.sessions.map { it.key },
             selectedKey,
             delta,
             pair = pairRowShown(),
@@ -623,7 +716,9 @@ class AgentsCore(
 
     /** ENTER means "deal with this": answer what is waiting, or read the rest. */
     private fun enterSelected() {
-        val sessions = AgentsRuntime.store.sessions.value
+        val visible = glassesVisibility()
+        if (visible.view == GlassesView.WAITING || visible.view == GlassesView.ENDED) return
+        val sessions = visible.sessions
         if (selectedKey == BoardModel.QUIET_KEY) {
             configStore.setQuiet(!configStore.isQuiet())
             render(show = false)
@@ -638,6 +733,11 @@ class AgentsCore(
             return
         }
         if (selectedKey == BoardModel.START_KEY || sessions.isEmpty()) {
+            if (visible.view != GlassesView.ALL) {
+                // The project lists open other sessions' threads: not while one session is chosen.
+                showBriefNotice("Start an agent", "switch to every session on your phone first")
+                return
+            }
             launch = Launch.Computers
             launchIndex = 0
             launchNote = null
@@ -727,6 +827,7 @@ class AgentsCore(
     }
 
     override fun onTextCommitted(surfaceId: String, text: String, cancelled: Boolean) {
+        if (restarting()) return
         val sessionKey = screen.replyTargetKey ?: return
         val sessionId = screen.replySessionId
         screen.close(ActiveCard.Kind.REPLY)
@@ -934,6 +1035,9 @@ class AgentsCore(
         }
     }
 
+    /** Whether a notice about [sessionKey] may reach the glasses: a session that is not the chosen one stays off them. */
+    private fun onGlasses(sessionKey: String): Boolean = configStore.glassesChoice().showsOnGlasses(sessionKey)
+
     private fun onControlAction(action: AgentdAction) {
         when (action) {
             is AgentdAction.Ack -> {
@@ -953,6 +1057,8 @@ class AgentsCore(
                     AgentsRuntime.store.noteNotApplied(modeSession, notApplied(action))
                     if (surfaceShown && screen.menu?.sessionKey == modeSession) render(show = false)
                 }
+                val ackSession = followupSession ?: modeSession
+                if (ackSession != null && !onGlasses(ackSession)) return
                 ControlMenu.ackNotice(action, followup = followupSession != null)?.let { showBriefNotice(ControlMenu.NOTICE_TITLE, it, safety = true) }
             }
             is AgentdAction.FollowupClosed -> {
@@ -963,10 +1069,12 @@ class AgentsCore(
                     screen.stopVoice()
                     if (surfaceShown) render(show = false)
                 }
+                if (!onGlasses(action.sessionKey)) return
                 ControlMenu.followupClosedNotice(action.reason)
                     ?.let { showBriefNotice(ControlMenu.NOTICE_TITLE, it) }
             }
             is AgentdAction.ModeReset -> {
+                if (!onGlasses(action.sessionKey)) return
                 val session = AgentsRuntime.store.sessions.value.firstOrNull { it.key == action.sessionKey }
                 val heading = session?.v2?.heading?.takeIf(String::isNotBlank)
                     ?: session?.displayTitle
@@ -1126,8 +1234,34 @@ class AgentsCore(
         return AlertNotices.outputReader(alert, session, segments)
     }
 
+    /**
+     * What the glasses may show of the session list, by the session the wearer chose on the phone. The
+     * board, the walk along it and Enter all read the list through here, so no route reaches a session
+     * that was not chosen.
+     */
+    private fun glassesVisibility(): GlassesVisibility {
+        val choice = configStore.glassesChoice()
+        // One computer link carries both providers and reports under one of them, so either being up is the link.
+        val linkUp = choice.provider != null && AgentProvider.AGENTD_PROVIDERS.any {
+            AgentsRuntime.store.connections.value[it]?.state == ConnectionState.CONNECTED
+        }
+        return choice.resolve(AgentsRuntime.store.sessions.value, AgentsRuntime.store.snapshotSeen.value, linkUp)
+    }
+
     private fun sessionsCard(): NexusCard {
-        val sessions = AgentsRuntime.store.sessions.value
+        val visible = glassesVisibility()
+        when (visible.view) {
+            GlassesView.WAITING -> {
+                boardSessions = emptyList()
+                return BoardCards.choiceCard(BoardModel.WAITING_COMPUTER)
+            }
+            GlassesView.ENDED -> {
+                boardSessions = emptyList()
+                return BoardCards.choiceCard(BoardModel.PICK_ON_PHONE)
+            }
+            GlassesView.ALL, GlassesView.SESSION -> Unit
+        }
+        val sessions = visible.sessions
         boardSessions = sessions
         val board = BoardCards.sessionsCard(
             sessions = sessions,
@@ -1539,6 +1673,10 @@ class AgentsCore(
          * costs one redraw at the end rather than one apiece.
          */
         private const val RENDER_SETTLE_MS = 300L
+
+        /** How long a restart waits for the hub to say the HUD closed, and the pause before it opens again. */
+        private const val RESTART_CLOSE_WAIT_MS = 1_500L
+        private const val RESTART_REOPEN_GAP_MS = 300L
         private const val LAUNCH_VERDICT_TIMEOUT_MS = 35_000L
         private const val CONTROL_MSG_IDS = 32
         private const val QUESTION_REFUSED_TITLE = "Can't answer here"

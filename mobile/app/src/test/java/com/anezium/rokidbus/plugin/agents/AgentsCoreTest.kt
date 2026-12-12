@@ -56,6 +56,11 @@ class AgentsCoreTest {
         core.close()
         idle()
         AgentsRuntime.hudOpen = false
+        // The store and the saved choice are process-wide: leave them as a fresh app has them.
+        AgentsRuntime.store.closeConversation()
+        AgentsRuntime.store.clearLinkSessions(AgentProvider.AGENTD_PROVIDERS)
+        AgentsRuntime.store.setConnection(AgentProvider.CLAUDE, ConnectionState.DISCONNECTED)
+        AgentsConfigStore(RuntimeEnvironment.getApplication()).saveGlassesChoice(GlassesChoice.NEVER)
     }
 
     private fun idle() = ShadowLooper.idleMainLooper()
@@ -197,6 +202,262 @@ class AgentsCoreTest {
     private var monitoring = true
 
     /** The service's healer on [linkCore], which starts with the link up: a tap then reuses it. */
+    // ----------------------------------------------------------- the session the glasses follow
+
+    private val alpha = AgentSession(id = "a", provider = AgentProvider.CLAUDE, title = "Alpha", status = AgentStatus.WORKING)
+    private val beta = AgentSession(id = "b", provider = AgentProvider.CLAUDE, title = "Beta", status = AgentStatus.IDLE)
+
+    private fun choose(session: AgentSession) =
+        AgentsConfigStore(RuntimeEnvironment.getApplication()).saveGlassesChoice(GlassesChoice(key = session.key))
+
+    private fun report(vararg sessions: AgentSession) {
+        AgentsRuntime.store.setConnection(AgentProvider.CLAUDE, ConnectionState.CONNECTED)
+        AgentsRuntime.store.replaceLinkSessions(AgentProvider.AGENTD_PROVIDERS, sessions.toList(), machineId = null)
+        // The board redraws after a short settle, so let that time pass.
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+    }
+
+    @Test
+    fun with_a_chosen_session_the_board_lists_only_it() {
+        report(alpha, beta)
+        choose(alpha)
+        glasses.open()
+        idle()
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Alpha"))
+        assertFalse(board, board.contains("Beta"))
+    }
+
+    @Test
+    fun navigation_and_enter_cannot_reach_another_session() {
+        report(alpha, beta)
+        choose(alpha)
+        glasses.open()
+        repeat(6) {
+            core.onInput(key(KeyEvent.KEYCODE_DPAD_DOWN))
+            idle()
+            assertFalse(text(lastCard()).contains("Beta"))
+        }
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+        assertFalse(text(lastCard()).contains("Beta"))
+    }
+
+    @Test
+    fun never_chosen_keeps_todays_board() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Alpha") && board.contains("Beta"))
+    }
+
+    @Test
+    fun waiting_and_ended_show_their_card_not_the_board() {
+        choose(alpha)
+        glasses.open()
+        idle()
+        assertTrue(text(lastCard()), text(lastCard()).contains(BoardModel.WAITING_COMPUTER))
+
+        report(beta)
+        assertTrue(text(lastCard()), text(lastCard()).contains(BoardModel.PICK_ON_PHONE))
+        assertFalse(text(lastCard()), text(lastCard()).contains("Beta"))
+
+        report(alpha, beta)
+        assertTrue(text(lastCard()), text(lastCard()).contains("Alpha"))
+    }
+
+    @Test
+    fun a_switch_closes_what_was_open_on_the_old_session_and_shows_only_the_new_one() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+        assertNotNull(AgentsRuntime.store.conversation.value)
+
+        core.chooseGlassesSession(beta.key)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        assertNull(AgentsRuntime.store.conversation.value)
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Beta") && !board.contains("Alpha"))
+        assertEquals(beta.key, AgentsConfigStore(RuntimeEnvironment.getApplication()).glassesChoice().key)
+    }
+
+    @Test
+    fun a_to_b_to_a_in_quick_succession_ends_clean_on_a() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        core.chooseGlassesSession(alpha.key)
+        core.chooseGlassesSession(beta.key)
+        core.chooseGlassesSession(alpha.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Alpha") && !board.contains("Beta"))
+        assertNull(AgentsRuntime.store.conversation.value)
+    }
+
+    @Test
+    fun choosing_null_returns_to_the_board_of_every_session() {
+        report(alpha, beta)
+        glasses.open()
+        core.chooseGlassesSession(alpha.key)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        core.chooseGlassesSession(null)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Alpha") && board.contains("Beta"))
+        assertEquals(GlassesChoice.NEVER, AgentsConfigStore(RuntimeEnvironment.getApplication()).glassesChoice())
+    }
+
+    @Test
+    fun a_switch_with_the_hud_open_closes_it_and_opens_it_again_on_the_new_session() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        val hide = glasses.calls.indexOfFirst { it is FakeGlassesSurface.Call.Hide }
+        val show = glasses.calls.indexOfFirst { it is FakeGlassesSurface.Call.ShowCard }
+        assertTrue(glasses.calls.toString(), hide >= 0 && show > hide)
+        val reopened = (glasses.calls[show] as FakeGlassesSurface.Call.ShowCard).card
+        assertTrue(text(reopened), text(reopened).contains("Beta") && !text(reopened).contains("Alpha"))
+    }
+
+    @Test
+    fun a_switch_with_the_hud_closed_only_saves_the_choice() {
+        report(alpha, beta)
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        assertTrue(glasses.calls.toString(), glasses.calls.none {
+            it is FakeGlassesSurface.Call.Hide || it is FakeGlassesSurface.Call.ShowCard
+        })
+        assertEquals(beta.key, AgentsConfigStore(RuntimeEnvironment.getApplication()).glassesChoice().key)
+    }
+
+    @Test
+    fun a_second_switch_during_a_restart_ends_on_the_last_choice_with_one_reopen() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        core.chooseGlassesSession(alpha.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        val shows = glasses.callsOf<FakeGlassesSurface.Call.ShowCard>()
+        assertEquals(glasses.calls.toString(), 1, shows.size)
+        assertTrue(text(shows.single().card), text(shows.single().card).contains("Alpha"))
+    }
+
+    @Test
+    fun the_hubs_close_report_ends_the_wait_early() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        // The hub says the HUD closed: no need to wait out the timeout.
+        glasses.listener!!.onClose()
+        ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS)
+
+        assertEquals(glasses.calls.toString(), 1, glasses.callsOf<FakeGlassesSurface.Call.ShowCard>().size)
+    }
+
+    @Test
+    fun a_chosen_codex_session_shows_when_the_link_reports_under_claude() {
+        val codex = AgentSession(id = "x1", provider = AgentProvider.CODEX, title = "Gamma", status = AgentStatus.IDLE)
+        report(alpha, codex)
+        choose(codex)
+        glasses.open()
+        idle()
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Gamma") && !board.contains("Alpha"))
+    }
+
+    @Test
+    fun the_start_row_does_not_open_other_sessions_while_one_is_chosen() {
+        report(alpha, beta)
+        choose(alpha)
+        glasses.open()
+        idle()
+        repeat(2) {
+            core.onInput(key(KeyEvent.KEYCODE_DPAD_DOWN))
+            idle()
+        }
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        val board = text(lastCard())
+        assertFalse(board, board.contains("Beta"))
+        assertFalse(board, board.contains("No computer linked") || board.contains("Computers"))
+    }
+
+    @Test
+    fun a_second_switch_after_the_hud_closed_but_before_the_reopen_still_reopens() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        glasses.listener!!.onClose()
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        core.chooseGlassesSession(alpha.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        val shows = glasses.callsOf<FakeGlassesSurface.Call.ShowCard>()
+        assertEquals(glasses.calls.toString(), 1, shows.size)
+        assertTrue(text(shows.single().card).contains("Alpha"))
+    }
+
+    @Test
+    fun input_that_arrives_while_the_screen_restarts_acts_on_nothing() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+
+        core.chooseGlassesSession(beta.key)
+        core.onInput(key(KeyEvent.KEYCODE_DPAD_DOWN))
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+
+        assertNull(AgentsRuntime.store.conversation.value)
+    }
+
+    @Test
+    fun a_wearer_reopening_during_the_restart_gap_can_use_the_board_at_once() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+
+        core.chooseGlassesSession(beta.key)
+        glasses.listener!!.onClose()
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        // The wearer opens the app before the phone does.
+        glasses.open()
+        idle()
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+
+        assertNotNull(AgentsRuntime.store.conversation.value)
+    }
+
     private fun attachHealer(): GlassesLinkHealer =
         GlassesLinkHealer(healerScope, linkCore, enabled = { monitoring }).also {
             linkCore.onLinkState = it::onLinkState

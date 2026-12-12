@@ -125,6 +125,28 @@ class AgentSessionStoreTest {
         assertEquals(listOf("claude:a"), ended)
     }
 
+    @Test
+    fun a_snapshot_marks_its_providers_as_seen() {
+        val store = AgentSessionStore()
+        assertEquals(emptySet<AgentProvider>(), store.snapshotSeen.value)
+        store.replaceLinkSessions(
+            setOf(AgentProvider.CLAUDE, AgentProvider.CODEX),
+            listOf(session("a", AgentProvider.CLAUDE, AgentStatus.IDLE)),
+            machineId = "mac-1",
+        )
+        assertEquals(setOf(AgentProvider.CLAUDE, AgentProvider.CODEX), store.snapshotSeen.value)
+        store.replaceProvider(AgentProvider.CLAUDE, emptyList())
+        assertEquals(setOf(AgentProvider.CLAUDE, AgentProvider.CODEX), store.snapshotSeen.value)
+    }
+
+    @Test
+    fun a_cleared_board_is_not_a_snapshot() {
+        val store = AgentSessionStore()
+        store.replaceLinkSessions(AgentProvider.AGENTD_PROVIDERS, emptyList(), machineId = "mac-1")
+        store.clearLinkSessions(setOf(AgentProvider.CLAUDE))
+        assertEquals(setOf(AgentProvider.CODEX), store.snapshotSeen.value)
+    }
+
     private fun session(
         id: String,
         provider: AgentProvider,

@@ -270,6 +270,8 @@ class AgentsConfigStore internal constructor(
                     remove(KEY_AGENTD_ALT_HOSTS)
                     remove(KEY_AGENTD_LAST_USED)
                     remove(KEY_AGENTD_MACHINE_ID)
+                    // The session it named belonged to the computer that is gone.
+                    remove(KEY_GLASSES_CHOICE)
                     forgottenName?.let { removeSignedOut(this, it) }
                 } else {
                     putLong(KEY_AGENTD_LAST_USED, wallClock())
@@ -317,6 +319,15 @@ class AgentsConfigStore internal constructor(
         val valid = settings.validated()
         prefs.edit().putString(KEY_ALERT_SETTINGS, valid.toJson()).apply()
         setQuiet(valid.quiet)
+    }
+
+    /** The session the glasses follow; [GlassesChoice.NEVER] until the wearer picks one. */
+    internal fun glassesChoice(): GlassesChoice = GlassesChoice.fromJson(prefs.getString(KEY_GLASSES_CHOICE, null))
+
+    internal fun saveGlassesChoice(choice: GlassesChoice) {
+        prefs.edit().apply {
+            if (choice.provider == null) remove(KEY_GLASSES_CHOICE) else putString(KEY_GLASSES_CHOICE, choice.toJson())
+        }.apply()
     }
 
     /** True once Android's notification prompt has been shown, so the plugin asks only once. */
@@ -812,6 +823,8 @@ class AgentsConfigStore internal constructor(
     }
 
     fun forgetMachine(machineId: String) {
+        // A session of a computer that is forgotten cannot be the one the glasses follow.
+        if (glassesChoice().machineId == machineId) prefs.edit().remove(KEY_GLASSES_CHOICE).apply()
         prefs.edit()
             .remove("$KEY_PAIRING_RECORD_PREFIX$machineId")
             .remove(v2SeenKey(machineId))
@@ -921,6 +934,7 @@ class AgentsConfigStore internal constructor(
         const val RETIRED_NOTIFICATION_PREFIX = "notification."
         const val KEY_ALERTS_QUIET = "alerts.quiet"
         const val KEY_ALERT_SETTINGS = "alerts.settings"
+        const val KEY_GLASSES_CHOICE = "glasses.choice"
         const val KEY_NOTIFICATIONS_ASKED = "notifications.permission_asked"
         const val KEY_MACHINE_PREFIX = "machine.token."
         const val KEY_MACHINE_NAME_PREFIX = "machine.name."
