@@ -276,6 +276,14 @@ class TailnetHostsTest {
     }
 
     @Test
+    fun a_full_list_without_a_tailnet_address_still_leaves_room_for_the_known_one() {
+        slot()
+        assertTrue(store.learnAltHosts(FP, listOf(lan, tailnet), 8792))
+        assertTrue(store.learnAltHosts(FP, listOf("10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4"), 8792))
+        assertEquals(listOf("10.0.0.1", "10.0.0.2", "10.0.0.3", tailnet), store.load().agentd!!.altHosts)
+    }
+
+    @Test
     fun an_address_outside_tailscales_range_is_not_kept_when_a_list_has_none() {
         slot()
         // 100.200.x.x is not Tailscale's (100.64.0.0/10), so it is only followed, never held on to.

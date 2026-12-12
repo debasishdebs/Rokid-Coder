@@ -700,7 +700,7 @@ class AgentsConfigStore internal constructor(
             } else {
                 emptyList()
             }
-            val learned = EndpointHosts.clean(told + kept)
+            val learned = EndpointHosts.clean(told.take(EndpointHosts.MAX_HOSTS - kept.size) + kept)
             if (learned == current.altHosts) return false
             val edit = prefs.edit()
             EndpointHosts.encode(learned)?.let { edit.putString(KEY_AGENTD_ALT_HOSTS, it) } ?: edit.remove(KEY_AGENTD_ALT_HOSTS)
