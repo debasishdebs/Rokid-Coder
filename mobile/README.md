@@ -16,6 +16,14 @@ The phone app is the middle of Rokid Coder: it links your computer to your glass
    - **Sounds.** Pick what the glasses do for each kind of alert, then Finish. Tapping Speak or Chime plays a preview on this phone.
 3. Tailscale is optional, for using Rokid Coder away from home. Settings, Connectors, Tailscale has the two steps.
 
+## Sessions
+
+Settings, Sessions lists every Claude Code and Codex session your computer reports (each `rk claude` or `rk codex`),
+with its project, status and context use. Switch one on to give your glasses just that session: they restart on it,
+and the other sessions stay on the phone. Whatever the others wait on stays pending; answer it from the session's own
+terminal until the phone can (that is a later piece). "Show every session on the glasses" returns to the board you
+had before.
+
 ## If Rokid Nexus is installed
 
 Rokid Coder and the upstream Rokid Nexus app both want the one link to your glasses, and only one can hold it. If Nexus is installed, setup shows: "Rokid Nexus is installed. Open it and tap Stop hub (or force-stop or uninstall it), then tap Retry." Setup goes on once Rokid Coder's own connection to the glasses works. Nexus being installed is a warning, not a block.
