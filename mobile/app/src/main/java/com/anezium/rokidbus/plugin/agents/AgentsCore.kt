@@ -321,6 +321,11 @@ class AgentsCore(
                     val choice = configStore.glassesChoice()
                     val current = choice.reconcile(sessions, seen)
                     if (current != choice) configStore.saveGlassesChoice(current)
+                    if (current.ended && !choice.ended) {
+                        // The session the glasses follow ended (an exit, a /clear): its menu, reply and cards go too.
+                        endGlassesInteractions()
+                        if (surfaceShown) render(show = false)
+                    }
                 }
         }
         stopFollowingRemovals = controlSender.follow(AgentsRuntime.store)

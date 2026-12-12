@@ -33,6 +33,12 @@ internal data class GlassesChoice(
         key != null && session.key == key &&
             (machineId == null || session.machineId == null || session.machineId == machineId)
 
+    /**
+     * [session] is the chosen one and still running. agentd marks a Claude session `done` when it ends (an
+     * exit or a `/clear`) and keeps the row for half an hour, so a done row is a session that is gone.
+     */
+    fun runs(session: AgentSession): Boolean = matches(session) && session.status != AgentStatus.DONE
+
     companion object {
         val NEVER = GlassesChoice()
 
@@ -85,7 +91,7 @@ internal fun GlassesChoice.resolve(
 ): GlassesVisibility {
     val chosen = provider ?: return GlassesVisibility(GlassesView.ALL, sessions)
     if (!linkUp || chosen !in seen) return GlassesVisibility(GlassesView.WAITING, emptyList())
-    val match = sessions.firstOrNull(::matches)
+    val match = sessions.firstOrNull(::runs)
     return if (match != null) {
         GlassesVisibility(GlassesView.SESSION, listOf(match))
     } else {
@@ -97,6 +103,6 @@ internal fun GlassesChoice.resolve(
 internal fun GlassesChoice.reconcile(sessions: List<AgentSession>, seen: Set<AgentProvider>): GlassesChoice {
     val chosen = provider ?: return this
     if (chosen !in seen) return this
-    val ended = sessions.none(::matches)
+    val ended = sessions.none(::runs)
     return if (ended == this.ended) this else copy(ended = ended)
 }

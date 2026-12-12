@@ -458,6 +458,25 @@ class AgentsCoreTest {
         assertNotNull(AgentsRuntime.store.conversation.value)
     }
 
+    @Test
+    fun the_chosen_session_ending_with_its_menu_open_closes_it_and_shows_the_pick_a_session_state() {
+        report(alpha, beta)
+        choose(alpha)
+        glasses.open()
+        idle()
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+        assertNotNull(AgentsRuntime.store.conversation.value)
+
+        // The terminal was exited: agentd keeps the row, marked done.
+        report(alpha.copy(status = AgentStatus.DONE), beta)
+
+        assertNull(AgentsRuntime.store.conversation.value)
+        val board = text(lastCard())
+        assertTrue(board, board.contains(BoardModel.PICK_ON_PHONE))
+        assertFalse(board, board.contains("Alpha"))
+    }
+
     private fun attachHealer(): GlassesLinkHealer =
         GlassesLinkHealer(healerScope, linkCore, enabled = { monitoring }).also {
             linkCore.onLinkState = it::onLinkState
