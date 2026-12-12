@@ -254,6 +254,45 @@ class TailnetHostsTest {
     }
 
     @Test
+    fun a_list_without_a_tailnet_address_keeps_the_one_already_known() {
+        slot()
+        assertTrue(store.learnAltHosts(FP, listOf(lan, tailnet), 8792))
+        // The computer's Tailscale is off and its home address has moved: the new home address is learned,
+        // the tailnet one is not lost.
+        assertTrue(store.learnAltHosts(FP, listOf("192.168.68.101"), 8792))
+        val slot = store.load().agentd!!
+        assertEquals(listOf("192.168.68.101", tailnet), slot.altHosts)
+        assertEquals(listOf(lan, "192.168.68.101", tailnet), slot.dialHosts)
+        // The same list again changes nothing.
+        assertFalse(store.learnAltHosts(FP, listOf("192.168.68.101"), 8792))
+    }
+
+    @Test
+    fun a_new_tailnet_address_replaces_the_old_one_and_only_tailscale_addresses_are_kept() {
+        slot()
+        assertTrue(store.learnAltHosts(FP, listOf(lan, tailnet), 8792))
+        assertTrue(store.learnAltHosts(FP, listOf(lan, "100.99.1.2"), 8792))
+        assertEquals(listOf("100.99.1.2"), store.load().agentd!!.altHosts)
+    }
+
+    @Test
+    fun a_full_list_without_a_tailnet_address_still_leaves_room_for_the_known_one() {
+        slot()
+        assertTrue(store.learnAltHosts(FP, listOf(lan, tailnet), 8792))
+        assertTrue(store.learnAltHosts(FP, listOf("10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4"), 8792))
+        assertEquals(listOf("10.0.0.1", "10.0.0.2", "10.0.0.3", tailnet), store.load().agentd!!.altHosts)
+    }
+
+    @Test
+    fun an_address_outside_tailscales_range_is_not_kept_when_a_list_has_none() {
+        slot()
+        // 100.200.x.x is not Tailscale's (100.64.0.0/10), so it is only followed, never held on to.
+        assertTrue(store.learnAltHosts(FP, listOf(lan, "100.200.1.2"), 8792))
+        assertTrue(store.learnAltHosts(FP, listOf(lan), 8792))
+        assertEquals(emptyList<String>(), store.load().agentd!!.altHosts)
+    }
+
+    @Test
     fun a_frame_never_moves_the_primary_the_pin_or_the_port() {
         slot()
         assertTrue(store.learnAltHosts(FP, listOf("10.9.9.9", tailnet), null))

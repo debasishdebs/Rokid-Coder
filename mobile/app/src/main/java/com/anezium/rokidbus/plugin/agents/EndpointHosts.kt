@@ -77,6 +77,13 @@ internal object EndpointHosts {
         return count
     }
 
+    /** An IPv4 address in 100.64.0.0/10, the range Tailscale hands out. */
+    fun isTailnetIpv4(host: String): Boolean {
+        if (!isValid(host) || host.contains(':') || !host.all { it.isDigit() || it == '.' }) return false
+        val parts = host.split('.').map { it.toInt() }
+        return parts[0] == 100 && parts[1] in 64..127
+    }
+
     /** [hosts] without [primary], which is dialled first anyway. */
     fun without(hosts: List<String>, primary: String): List<String> = hosts.filterNot { it.equals(primary, ignoreCase = true) }
 
