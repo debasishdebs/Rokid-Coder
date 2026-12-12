@@ -441,7 +441,13 @@ class AgentsCore(
         onSurfaceRejected = null
     }
 
-    override fun onInput(event: NexusInputEvent) = screen.onInput(event)
+    /** Input that was already on its way while the screen restarts belongs to the screen that is going. */
+    private fun restarting() = restartJob?.isActive == true
+
+    override fun onInput(event: NexusInputEvent) {
+        if (restarting()) return
+        screen.onInput(event)
+    }
 
     /** The board, the launcher and an open conversation: no card of theirs is on screen. */
     private fun onBoardInput(event: NexusInputEvent) {
@@ -664,7 +670,8 @@ class AgentsCore(
      * is covered by [RESTART_CLOSE_WAIT_MS].
      */
     private fun restartGlassesSurface() {
-        restartJob?.cancel()
+        // A restart under way reopens on whatever is chosen by then; a second one would cancel its reopen.
+        if (restartJob?.isActive == true) return
         if (!surfaceShown) {
             LinkLog.i("glasses restart skipped: hud closed")
             return
@@ -681,7 +688,8 @@ class AgentsCore(
             if (surfaceShown) onClose()
             delay(RESTART_REOPEN_GAP_MS)
             LinkLog.i("glasses restart: reopen")
-            attemptAdoption()
+            // The wearer may have opened it meanwhile: then the board is just redrawn.
+            showBoard()
         }
     }
 
@@ -721,6 +729,11 @@ class AgentsCore(
             return
         }
         if (selectedKey == BoardModel.START_KEY || sessions.isEmpty()) {
+            if (visible.view != GlassesView.ALL) {
+                // The project lists open other sessions' threads: not while one session is chosen.
+                showBriefNotice("Start an agent", "switch to every session on your phone first")
+                return
+            }
             launch = Launch.Computers
             launchIndex = 0
             launchNote = null
@@ -810,6 +823,7 @@ class AgentsCore(
     }
 
     override fun onTextCommitted(surfaceId: String, text: String, cancelled: Boolean) {
+        if (restarting()) return
         val sessionKey = screen.replyTargetKey ?: return
         val sessionId = screen.replySessionId
         screen.close(ActiveCard.Kind.REPLY)
@@ -1017,6 +1031,9 @@ class AgentsCore(
         }
     }
 
+    /** Whether a notice about [sessionKey] may reach the glasses: a session that is not the chosen one stays off them. */
+    private fun onGlasses(sessionKey: String): Boolean = configStore.glassesChoice().showsOnGlasses(sessionKey)
+
     private fun onControlAction(action: AgentdAction) {
         when (action) {
             is AgentdAction.Ack -> {
@@ -1036,6 +1053,8 @@ class AgentsCore(
                     AgentsRuntime.store.noteNotApplied(modeSession, notApplied(action))
                     if (surfaceShown && screen.menu?.sessionKey == modeSession) render(show = false)
                 }
+                val ackSession = followupSession ?: modeSession
+                if (ackSession != null && !onGlasses(ackSession)) return
                 ControlMenu.ackNotice(action, followup = followupSession != null)?.let { showBriefNotice(ControlMenu.NOTICE_TITLE, it, safety = true) }
             }
             is AgentdAction.FollowupClosed -> {
@@ -1046,10 +1065,12 @@ class AgentsCore(
                     screen.stopVoice()
                     if (surfaceShown) render(show = false)
                 }
+                if (!onGlasses(action.sessionKey)) return
                 ControlMenu.followupClosedNotice(action.reason)
                     ?.let { showBriefNotice(ControlMenu.NOTICE_TITLE, it) }
             }
             is AgentdAction.ModeReset -> {
+                if (!onGlasses(action.sessionKey)) return
                 val session = AgentsRuntime.store.sessions.value.firstOrNull { it.key == action.sessionKey }
                 val heading = session?.v2?.heading?.takeIf(String::isNotBlank)
                     ?: session?.displayTitle
@@ -1216,9 +1237,10 @@ class AgentsCore(
      */
     private fun glassesVisibility(): GlassesVisibility {
         val choice = configStore.glassesChoice()
-        val linkUp = choice.provider?.let {
+        // One computer link carries both providers and reports under one of them, so either being up is the link.
+        val linkUp = choice.provider != null && AgentProvider.AGENTD_PROVIDERS.any {
             AgentsRuntime.store.connections.value[it]?.state == ConnectionState.CONNECTED
-        } ?: false
+        }
         return choice.resolve(AgentsRuntime.store.sessions.value, AgentsRuntime.store.snapshotSeen.value, linkUp)
     }
 

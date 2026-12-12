@@ -145,6 +145,20 @@ The phone page, replying, approving and notifying from the phone; several comput
 - **S4:** a computer replaced or re-paired while a session is chosen.
 - **S5:** an unchanged v1 glasses install against the new phone.
 
+## Known limits in piece 1 (found in review, kept on purpose)
+
+- **One computer.** The choice pins the computer's id, but `snapshotSeen` records providers only and the alert gate
+  compares `provider:id`, so a second paired computer that reports the same key could be mistaken for the chosen
+  session, and one computer's snapshot can mark the choice ended while another is connected. Several computers is a
+  later piece.
+- **Start an agent** is blocked while a session is chosen (it would list other sessions' threads); the glasses say to
+  switch back on the phone.
+- **Off-glasses alerts** are acknowledged to agentd as taken so its single alert slot moves on, and stay pending on
+  the phone. agentd then reminds them again later; each reminder is acknowledged again. They do not reach the glasses
+  and, until piece 4, they do not notify the phone either: the session's row says "1 waiting".
+- **A wearer's close during a restart** (within about two seconds of a switch) is read as the restart's own close, and
+  the screen reopens.
+
 ## Calls made, for the wearer to check
 
 1. Only the chosen session on the glasses (stand-in).

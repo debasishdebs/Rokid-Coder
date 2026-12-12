@@ -40,4 +40,13 @@ class GlassesChoiceStoreTest {
         assertTrue(store.saveAgentd(null, enabled = true))
         assertEquals(GlassesChoice.NEVER, store.glassesChoice())
     }
+
+    @Test
+    fun forgetting_the_computer_the_choice_belongs_to_clears_it_and_another_does_not() {
+        store.saveGlassesChoice(GlassesChoice(machineId = "mac-1", key = "claude:abc"))
+        store.forgetMachine("mac-2")
+        assertEquals("claude:abc", store.glassesChoice().key)
+        store.forgetMachine("mac-1")
+        assertEquals(GlassesChoice.NEVER, store.glassesChoice())
+    }
 }

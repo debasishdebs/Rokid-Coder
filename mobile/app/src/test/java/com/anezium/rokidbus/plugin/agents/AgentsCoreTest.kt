@@ -378,6 +378,68 @@ class AgentsCoreTest {
         assertEquals(glasses.calls.toString(), 1, glasses.callsOf<FakeGlassesSurface.Call.ShowCard>().size)
     }
 
+    @Test
+    fun a_chosen_codex_session_shows_when_the_link_reports_under_claude() {
+        val codex = AgentSession(id = "x1", provider = AgentProvider.CODEX, title = "Gamma", status = AgentStatus.IDLE)
+        report(alpha, codex)
+        choose(codex)
+        glasses.open()
+        idle()
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Gamma") && !board.contains("Alpha"))
+    }
+
+    @Test
+    fun the_start_row_does_not_open_other_sessions_while_one_is_chosen() {
+        report(alpha, beta)
+        choose(alpha)
+        glasses.open()
+        idle()
+        repeat(2) {
+            core.onInput(key(KeyEvent.KEYCODE_DPAD_DOWN))
+            idle()
+        }
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        val board = text(lastCard())
+        assertFalse(board, board.contains("Beta"))
+        assertFalse(board, board.contains("No computer linked") || board.contains("Computers"))
+    }
+
+    @Test
+    fun a_second_switch_after_the_hud_closed_but_before_the_reopen_still_reopens() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        glasses.listener!!.onClose()
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        core.chooseGlassesSession(alpha.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        val shows = glasses.callsOf<FakeGlassesSurface.Call.ShowCard>()
+        assertEquals(glasses.calls.toString(), 1, shows.size)
+        assertTrue(text(shows.single().card).contains("Alpha"))
+    }
+
+    @Test
+    fun input_that_arrives_while_the_screen_restarts_acts_on_nothing() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+
+        core.chooseGlassesSession(beta.key)
+        core.onInput(key(KeyEvent.KEYCODE_DPAD_DOWN))
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+
+        assertNull(AgentsRuntime.store.conversation.value)
+    }
+
     private fun attachHealer(): GlassesLinkHealer =
         GlassesLinkHealer(healerScope, linkCore, enabled = { monitoring }).also {
             linkCore.onLinkState = it::onLinkState

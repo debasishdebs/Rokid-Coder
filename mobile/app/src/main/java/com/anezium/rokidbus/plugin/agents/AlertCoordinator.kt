@@ -100,7 +100,10 @@ class AlertCoordinator(
     fun onAlert(alert: AgentdAction.Alert): List<Effect> {
         if (!onGlasses(alert.sessionKey)) {
             keepForMenu(alert)
-            return emptyList()
+            // agentd keeps one alert in its slot and retries it until the phone says it was shown; an approval
+            // cannot displace an approval. The glasses never show this one, so say it was taken: agentd parks it,
+            // and the chosen session's alerts are not held up behind it.
+            return listOf(shown(alert.id))
         }
         val up = episode?.takeIf { it.alert.id == alert.id }
         return when (alert.reason) {
@@ -132,6 +135,8 @@ class AlertCoordinator(
             episode = null
             effects += Effect.Hide
         }
+        // A card that goes keeps its request: what it waits on is still pending, from the phone.
+        cards.values.filter { !onGlasses(it.sessionKey) }.forEach(::keepForMenu)
         effects += invalidateWhere { !onGlasses(it.sessionKey) }
         return effects
     }

@@ -823,6 +823,8 @@ class AgentsConfigStore internal constructor(
     }
 
     fun forgetMachine(machineId: String) {
+        // A session of a computer that is forgotten cannot be the one the glasses follow.
+        if (glassesChoice().machineId == machineId) prefs.edit().remove(KEY_GLASSES_CHOICE).apply()
         prefs.edit()
             .remove("$KEY_PAIRING_RECORD_PREFIX$machineId")
             .remove(v2SeenKey(machineId))

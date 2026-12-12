@@ -99,19 +99,21 @@ class AlertCoordinatorTest {
     // ------------------------------------------------------------ alerts of a session not on the glasses
 
     @Test
-    fun an_approval_of_a_session_not_on_the_glasses_is_not_shown_and_stays_pending() {
+    fun an_approval_of_a_session_not_on_the_glasses_is_not_shown_acknowledged_and_stays_pending() {
         val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { it == "claude:chosen" })
         val effects = coordinator.onAlert(alert(id = "X", sessionKey = "claude:other"))
-        assertEquals(emptyList<Effect>(), effects)
+        // Nothing for the glasses; agentd hears it was taken, so its slot moves on to the chosen session's alerts.
+        assertTrue(effects.none { it is Effect.Show || it is Effect.Update })
+        assertEquals(listOf("alert_shown"), types(effects))
         assertEquals(listOf("X"), coordinator.hiddenAlerts().map { it.id })
         assertNull(coordinator.current)
     }
 
     @Test
-    fun a_question_is_kept_pending_too_and_a_done_alert_is_dropped() {
+    fun a_question_is_kept_pending_too_and_a_done_alert_is_not_kept() {
         val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { false })
-        assertEquals(emptyList<Effect>(), coordinator.onAlert(alert(id = "Q", kind = AlertKind.QUESTION)))
-        assertEquals(emptyList<Effect>(), coordinator.onAlert(alert(id = "D", kind = AlertKind.DONE)))
+        assertEquals(listOf("alert_shown"), types(coordinator.onAlert(alert(id = "Q", kind = AlertKind.QUESTION))))
+        assertEquals(listOf("alert_shown"), types(coordinator.onAlert(alert(id = "D", kind = AlertKind.DONE))))
         assertEquals(listOf("Q"), coordinator.hiddenAlerts().map { it.id })
     }
 
@@ -141,6 +143,19 @@ class AlertCoordinatorTest {
         coordinator.onAlert(alert(id = "A"))
         assertEquals(emptyList<Effect>(), coordinator.onGlassesChoiceChanged())
         assertEquals("A", coordinator.current?.id)
+    }
+
+    @Test
+    fun a_switch_keeps_the_request_of_a_card_that_a_later_alert_had_replaced() {
+        var chosen: String? = null
+        val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { chosen == null || it == chosen })
+        coordinator.onAlert(alert(id = "Q", kind = AlertKind.QUESTION, sessionKey = "claude:a"))
+        // The wearer opened the question's card; then an approval of another session took the band.
+        coordinator.onAction("Q", AlertCoordinator.ANSWER, secure = true)
+        coordinator.onAlert(alert(id = "B", sessionKey = "claude:b"))
+        chosen = "claude:b"
+        coordinator.onGlassesChoiceChanged()
+        assertTrue(coordinator.hiddenAlerts().map { it.id }.contains("Q"))
     }
 
     @Test
