@@ -616,6 +616,42 @@ class AgentsCore(
         if (surfaceShown) render(show = false) else attemptAdoption()
     }
 
+    // ------------------------------------------------- the session the glasses follow
+
+    /**
+     * The wearer chose [key] on the phone as the one session the glasses show; null goes back to the
+     * board of every session. Whatever the glasses had open for another session ends with the switch, and
+     * so does anything still on its way (a heard reply, a typed one, a late result): none can act on either
+     * session. Requests the old session still waits on stay pending, answerable from the phone.
+     */
+    @MainThread
+    fun chooseGlassesSession(key: String?) {
+        val old = configStore.glassesChoice()
+        val next = key?.let { chosen ->
+            val machineId = AgentsRuntime.store.sessions.value.firstOrNull { it.key == chosen }?.machineId
+            GlassesChoice(machineId = machineId, key = chosen)
+        }?.takeIf { it.provider != null } ?: GlassesChoice.NEVER
+        if (next.key == old.key && next.machineId == old.machineId) return
+        configStore.saveGlassesChoice(next)
+        endGlassesInteractions()
+        AgentsRuntime.alertDirector?.onGlassesChoiceChanged()
+        if (surfaceShown) render(show = false)
+    }
+
+    /** Everything the wearer had open on the glasses, and what is in flight for it, ends. */
+    private fun endGlassesInteractions() {
+        screen.stopVoice()
+        screen.clear()
+        leaveConversation()
+        launch = null
+        launchNote = null
+        awaitingReplyForKey = null
+        pendingReplyRequestId = null
+        replyAttempt += 1
+        selectedKey = null
+        syncThinkingTicker()
+    }
+
     // -------------------------------------------------------------- selection
 
     private fun moveSelection(delta: Int) {

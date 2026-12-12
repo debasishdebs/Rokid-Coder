@@ -151,6 +151,9 @@ class AlertDirector(
     }
 
     /** The sessions on the board now; one that left takes its bound cards with it. */
+    /** The wearer chose another session for the glasses; see [AlertCoordinator.onGlassesChoiceChanged]. */
+    fun onGlassesChoiceChanged() = post { apply(coordinator.onGlassesChoiceChanged()) }
+
     fun onBoard(keys: Set<String>) = post {
         val gone = boardKeys - keys
         boardKeys = keys

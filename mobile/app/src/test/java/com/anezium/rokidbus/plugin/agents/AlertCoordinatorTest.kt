@@ -124,6 +124,26 @@ class AlertCoordinatorTest {
     }
 
     @Test
+    fun a_switch_takes_the_band_of_another_session_off_and_keeps_its_request_pending() {
+        var chosen = "claude:s1"
+        val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { it == chosen })
+        assertEquals(listOf(Effect.Show::class), coordinator.onAlert(alert(id = "A")).map { it::class })
+        chosen = "claude:s2"
+        val effects = coordinator.onGlassesChoiceChanged()
+        assertTrue(effects.contains(Effect.Hide))
+        assertNull(coordinator.current)
+        assertEquals(listOf("A"), coordinator.hiddenAlerts().map { it.id })
+    }
+
+    @Test
+    fun a_switch_to_the_session_that_has_the_band_leaves_it_up() {
+        val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { it == "claude:s1" })
+        coordinator.onAlert(alert(id = "A"))
+        assertEquals(emptyList<Effect>(), coordinator.onGlassesChoiceChanged())
+        assertEquals("A", coordinator.current?.id)
+    }
+
+    @Test
     fun agentds_close_of_an_off_glasses_item_ends_it() {
         val coordinator = AlertCoordinator(clock = { 0L }, onGlasses = { false })
         coordinator.onAlert(alert(id = "X"))

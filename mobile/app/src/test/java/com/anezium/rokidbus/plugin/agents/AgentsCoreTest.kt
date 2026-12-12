@@ -269,6 +269,53 @@ class AgentsCoreTest {
         assertTrue(text(lastCard()), text(lastCard()).contains("Alpha"))
     }
 
+    @Test
+    fun a_switch_closes_what_was_open_on_the_old_session_and_shows_only_the_new_one() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+        assertNotNull(AgentsRuntime.store.conversation.value)
+
+        core.chooseGlassesSession(beta.key)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        assertNull(AgentsRuntime.store.conversation.value)
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Beta") && !board.contains("Alpha"))
+        assertEquals(beta.key, AgentsConfigStore(RuntimeEnvironment.getApplication()).glassesChoice().key)
+    }
+
+    @Test
+    fun a_to_b_to_a_in_quick_succession_ends_clean_on_a() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        core.chooseGlassesSession(alpha.key)
+        core.chooseGlassesSession(beta.key)
+        core.chooseGlassesSession(alpha.key)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Alpha") && !board.contains("Beta"))
+        assertNull(AgentsRuntime.store.conversation.value)
+    }
+
+    @Test
+    fun choosing_null_returns_to_the_board_of_every_session() {
+        report(alpha, beta)
+        glasses.open()
+        core.chooseGlassesSession(alpha.key)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        core.chooseGlassesSession(null)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        val board = text(lastCard())
+        assertTrue(board, board.contains("Alpha") && board.contains("Beta"))
+        assertEquals(GlassesChoice.NEVER, AgentsConfigStore(RuntimeEnvironment.getApplication()).glassesChoice())
+    }
+
     private fun attachHealer(): GlassesLinkHealer =
         GlassesLinkHealer(healerScope, linkCore, enabled = { monitoring }).also {
             linkCore.onLinkState = it::onLinkState

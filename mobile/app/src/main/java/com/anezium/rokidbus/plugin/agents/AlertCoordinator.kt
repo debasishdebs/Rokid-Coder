@@ -120,6 +120,22 @@ class AlertCoordinator(
         }
     }
 
+    /**
+     * The wearer chose another session for the glasses: the band and the cards of every other session leave
+     * the glasses. What they still wait on is not answered or cancelled: it joins the hidden items, so the
+     * session's row on the phone says it is waiting, and agentd keeps holding it.
+     */
+    fun onGlassesChoiceChanged(): List<Effect> {
+        val effects = mutableListOf<Effect>()
+        episode?.takeIf { !onGlasses(it.alert.sessionKey) }?.let { up ->
+            keepForMenu(up.alert)
+            episode = null
+            effects += Effect.Hide
+        }
+        effects += invalidateWhere { !onGlasses(it.sessionKey) }
+        return effects
+    }
+
     /** The hidden approval or question of [sessionKey], if one is still pending. */
     fun hiddenFor(sessionKey: String): AgentdAction.Alert? = hidden.values.lastOrNull { it.sessionKey == sessionKey }
 
