@@ -26,8 +26,8 @@ internal data class GlassesChoice(
         }
     }.toString()
 
-    /** Whether the glasses may show an alert of [sessionKey]: always when nothing was chosen. */
-    fun showsOnGlasses(sessionKey: String): Boolean = provider == null || key == sessionKey
+    /** Whether the glasses may show an alert or notice of [sessionKey]: always when nothing was chosen, never once the chosen one ended. */
+    fun showsOnGlasses(sessionKey: String): Boolean = provider == null || (key == sessionKey && !ended)
 
     fun matches(session: AgentSession): Boolean =
         key != null && session.key == key &&

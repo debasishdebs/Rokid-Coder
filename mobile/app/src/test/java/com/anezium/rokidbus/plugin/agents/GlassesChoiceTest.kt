@@ -116,6 +116,8 @@ class GlassesChoiceTest {
         assertTrue(GlassesChoice.NEVER.showsOnGlasses("claude:a"))
         assertTrue(choice(a).showsOnGlasses("claude:a"))
         assertFalse(choice(a).showsOnGlasses("claude:b"))
+        // Once the chosen session ended, nothing of it reaches the glasses either.
+        assertFalse(choice(a).copy(ended = true).showsOnGlasses("claude:a"))
     }
 
     @Test

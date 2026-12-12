@@ -657,7 +657,8 @@ class AgentsCore(
     /** Everything the wearer had open on the glasses, and what is in flight for it, ends. */
     private fun endGlassesInteractions() {
         screen.stopVoice()
-        screen.clear()
+        // A guided pairing card is about the computer, not about a session: it stays.
+        if (screen.kind != ActiveCard.Kind.PAIRING) screen.clear()
         leaveConversation()
         launch = null
         launchNote = null
