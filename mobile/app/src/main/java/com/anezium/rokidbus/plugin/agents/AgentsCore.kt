@@ -379,6 +379,10 @@ class AgentsCore(
     }
 
     override fun onOpen(openType: String) {
+        // The screen is open again, by the restart or by the wearer: nothing is left to wait for.
+        restartJob?.cancel()
+        restartJob = null
+        restartClosed = null
         surface = glasses
         onSurfaceRejected = null
         surfaceShown = true

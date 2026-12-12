@@ -156,6 +156,8 @@ The phone page, replying, approving and notifying from the phone; several comput
 - **Off-glasses alerts** are acknowledged to agentd as taken so its single alert slot moves on, and stay pending on
   the phone. agentd then reminds them again later; each reminder is acknowledged again. They do not reach the glasses
   and, until piece 4, they do not notify the phone either: the session's row says "1 waiting".
+- **An approval of a session not on the glasses expires like any unanswered alert** (agentd counts from the first time
+  it was taken) and Claude's own terminal prompt stays; the phone cannot answer it until piece 3.
 - **A wearer's close during a restart** (within about two seconds of a switch) is read as the restart's own close, and
   the screen reopens.
 

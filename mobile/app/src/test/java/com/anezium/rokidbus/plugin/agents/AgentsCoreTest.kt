@@ -440,6 +440,24 @@ class AgentsCoreTest {
         assertNull(AgentsRuntime.store.conversation.value)
     }
 
+    @Test
+    fun a_wearer_reopening_during_the_restart_gap_can_use_the_board_at_once() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+
+        core.chooseGlassesSession(beta.key)
+        glasses.listener!!.onClose()
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        // The wearer opens the app before the phone does.
+        glasses.open()
+        idle()
+        core.onInput(key(KeyEvent.KEYCODE_ENTER))
+        idle()
+
+        assertNotNull(AgentsRuntime.store.conversation.value)
+    }
+
     private fun attachHealer(): GlassesLinkHealer =
         GlassesLinkHealer(healerScope, linkCore, enabled = { monitoring }).also {
             linkCore.onLinkState = it::onLinkState
