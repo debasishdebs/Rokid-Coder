@@ -295,7 +295,7 @@ class AgentsCoreTest {
         core.chooseGlassesSession(alpha.key)
         core.chooseGlassesSession(beta.key)
         core.chooseGlassesSession(alpha.key)
-        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
 
         val board = text(lastCard())
         assertTrue(board, board.contains("Alpha") && !board.contains("Beta"))
@@ -314,6 +314,68 @@ class AgentsCoreTest {
         val board = text(lastCard())
         assertTrue(board, board.contains("Alpha") && board.contains("Beta"))
         assertEquals(GlassesChoice.NEVER, AgentsConfigStore(RuntimeEnvironment.getApplication()).glassesChoice())
+    }
+
+    @Test
+    fun a_switch_with_the_hud_open_closes_it_and_opens_it_again_on_the_new_session() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        val hide = glasses.calls.indexOfFirst { it is FakeGlassesSurface.Call.Hide }
+        val show = glasses.calls.indexOfFirst { it is FakeGlassesSurface.Call.ShowCard }
+        assertTrue(glasses.calls.toString(), hide >= 0 && show > hide)
+        val reopened = (glasses.calls[show] as FakeGlassesSurface.Call.ShowCard).card
+        assertTrue(text(reopened), text(reopened).contains("Beta") && !text(reopened).contains("Alpha"))
+    }
+
+    @Test
+    fun a_switch_with_the_hud_closed_only_saves_the_choice() {
+        report(alpha, beta)
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        assertTrue(glasses.calls.toString(), glasses.calls.none {
+            it is FakeGlassesSurface.Call.Hide || it is FakeGlassesSurface.Call.ShowCard
+        })
+        assertEquals(beta.key, AgentsConfigStore(RuntimeEnvironment.getApplication()).glassesChoice().key)
+    }
+
+    @Test
+    fun a_second_switch_during_a_restart_ends_on_the_last_choice_with_one_reopen() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        core.chooseGlassesSession(alpha.key)
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+
+        val shows = glasses.callsOf<FakeGlassesSurface.Call.ShowCard>()
+        assertEquals(glasses.calls.toString(), 1, shows.size)
+        assertTrue(text(shows.single().card), text(shows.single().card).contains("Alpha"))
+    }
+
+    @Test
+    fun the_hubs_close_report_ends_the_wait_early() {
+        report(alpha, beta)
+        glasses.open()
+        idle()
+        glasses.calls.clear()
+
+        core.chooseGlassesSession(beta.key)
+        // The hub says the HUD closed: no need to wait out the timeout.
+        glasses.listener!!.onClose()
+        ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS)
+
+        assertEquals(glasses.calls.toString(), 1, glasses.callsOf<FakeGlassesSurface.Call.ShowCard>().size)
     }
 
     private fun attachHealer(): GlassesLinkHealer =

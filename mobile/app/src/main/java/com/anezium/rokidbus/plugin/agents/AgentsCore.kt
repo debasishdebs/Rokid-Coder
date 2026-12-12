@@ -24,6 +24,8 @@ import com.anezium.rokidbus.phone.TtsCallbacks
 import com.anezium.rokidbus.shared.EditableSurfaceField
 import com.anezium.rokidbus.shared.plugin.NexusInputEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -40,6 +42,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
 import com.anezium.rokidbus.plugin.agents.service.CoderRuntime
+import com.anezium.rokidbus.plugin.agents.service.LinkLog
 import com.anezium.rokidbus.plugin.agents.service.LinkEnsure
 
 /**
@@ -414,6 +417,7 @@ class AgentsCore(
     }
 
     override fun onClose() {
+        restartClosed?.complete(Unit)
         ageTicker?.cancel()
         ageTicker = null
         digestFlush?.cancel()
@@ -635,7 +639,7 @@ class AgentsCore(
         configStore.saveGlassesChoice(next)
         endGlassesInteractions()
         AgentsRuntime.alertDirector?.onGlassesChoiceChanged()
-        if (surfaceShown) render(show = false)
+        restartGlassesSurface()
     }
 
     /** Everything the wearer had open on the glasses, and what is in flight for it, ends. */
@@ -650,6 +654,38 @@ class AgentsCore(
         replyAttempt += 1
         selectedKey = null
         syncThinkingTicker()
+    }
+
+    private var restartClosed: CompletableDeferred<Unit>? = null
+    private var restartJob: Job? = null
+
+    /**
+     * A fresh start of the glasses screen on the chosen session, as the wearer asked: the HUD is closed
+     * and the phone adopts it again, which makes the glasses open a new screen with none of the old
+     * session's state. With the HUD closed there is nothing to restart: the next open shows the choice.
+     * A second switch during a restart replaces it. The hub's close report ends the wait, and a lost one
+     * is covered by [RESTART_CLOSE_WAIT_MS].
+     */
+    private fun restartGlassesSurface() {
+        restartJob?.cancel()
+        if (!surfaceShown) {
+            LinkLog.i("glasses restart skipped: hud closed")
+            return
+        }
+        val closed = CompletableDeferred<Unit>()
+        restartClosed = closed
+        LinkLog.i("glasses restart: hide")
+        surface?.hide()
+        restartJob = serviceScope.launch {
+            val reported = withTimeoutOrNull(RESTART_CLOSE_WAIT_MS) { closed.await() } != null
+            LinkLog.i("glasses restart: closed reported=$reported")
+            if (restartClosed === closed) restartClosed = null
+            // A close the hub never reported: the HUD was told to hide, so it counts as closed.
+            if (surfaceShown) onClose()
+            delay(RESTART_REOPEN_GAP_MS)
+            LinkLog.i("glasses restart: reopen")
+            attemptAdoption()
+        }
     }
 
     // -------------------------------------------------------------- selection
@@ -1614,6 +1650,10 @@ class AgentsCore(
          * costs one redraw at the end rather than one apiece.
          */
         private const val RENDER_SETTLE_MS = 300L
+
+        /** How long a restart waits for the hub to say the HUD closed, and the pause before it opens again. */
+        private const val RESTART_CLOSE_WAIT_MS = 1_500L
+        private const val RESTART_REOPEN_GAP_MS = 300L
         private const val LAUNCH_VERDICT_TIMEOUT_MS = 35_000L
         private const val CONTROL_MSG_IDS = 32
         private const val QUESTION_REFUSED_TITLE = "Can't answer here"
