@@ -36,6 +36,13 @@ internal data class GlassesChoice(
     companion object {
         val NEVER = GlassesChoice()
 
+        /** The choice for [key] among [sessions] (to pin its computer); null, or a key of no known provider, is [NEVER]. */
+        fun choosing(key: String?, sessions: List<AgentSession>): GlassesChoice {
+            val chosen = key ?: return NEVER
+            val machineId = sessions.firstOrNull { it.key == chosen }?.machineId
+            return GlassesChoice(machineId = machineId, key = chosen).takeIf { it.provider != null } ?: NEVER
+        }
+
         fun fromJson(raw: String?): GlassesChoice {
             val json = raw?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return NEVER
             val key = json.opt("key") as? String ?: return NEVER

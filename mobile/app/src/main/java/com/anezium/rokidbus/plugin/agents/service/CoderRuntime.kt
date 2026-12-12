@@ -67,6 +67,25 @@ object CoderRuntime : CoderCommands {
     @Volatile internal var core: CoderCore? = null
         private set
 
+    /** The running service's way to switch the session the glasses follow; null while the service is down. */
+    @Volatile private var glassesChooser: ((String?) -> Unit)? = null
+
+    internal fun attachGlassesChooser(chooser: ((String?) -> Unit)?) {
+        glassesChooser = chooser
+    }
+
+    /**
+     * The wearer picked [key] on the phone for the glasses (null: the board of every session). True when the
+     * running service took it, which also restarts the glasses screen; false when it is down, and the caller
+     * saves the choice for the next time it runs.
+     */
+    @MainThread
+    fun chooseGlassesSession(key: String?): Boolean {
+        val chooser = glassesChooser ?: return false
+        chooser(key)
+        return true
+    }
+
     @MainThread
     internal fun attachCore(core: CoderCore?) {
         this.core = core

@@ -631,10 +631,7 @@ class AgentsCore(
     @MainThread
     fun chooseGlassesSession(key: String?) {
         val old = configStore.glassesChoice()
-        val next = key?.let { chosen ->
-            val machineId = AgentsRuntime.store.sessions.value.firstOrNull { it.key == chosen }?.machineId
-            GlassesChoice(machineId = machineId, key = chosen)
-        }?.takeIf { it.provider != null } ?: GlassesChoice.NEVER
+        val next = GlassesChoice.choosing(key, AgentsRuntime.store.sessions.value)
         if (next.key == old.key && next.machineId == old.machineId) return
         configStore.saveGlassesChoice(next)
         endGlassesInteractions()

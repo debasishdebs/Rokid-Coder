@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.anezium.rokidbus.plugin.agents.AgentSession
+import com.anezium.rokidbus.plugin.agents.GlassesChoice
+import com.anezium.rokidbus.plugin.agents.SessionRow
+import com.anezium.rokidbus.plugin.agents.glassesLine
 import com.anezium.rokidbus.plugin.agents.AlertSoundPolicy
 import com.anezium.rokidbus.plugin.agents.AgentStatus
 import com.anezium.rokidbus.plugin.agents.AgentProvider
@@ -164,6 +167,9 @@ internal data class SettingsUiState(
     val nowMs: Long = 0L,
     /** Words of a long voice reply the glasses show before condensing it (U4/U13). */
     val voiceWordLimit: Int = VoiceCondense.DEFAULT_WORD_LIMIT,
+    /** The sessions the computer reports, and the one the glasses follow (none: they show every session). */
+    val sessions: List<SessionRow> = emptyList(),
+    val glassesChoice: GlassesChoice = GlassesChoice.NEVER,
 )
 
 internal class SettingsActions(
@@ -193,6 +199,8 @@ internal class SettingsActions(
     val onTestAlert: () -> Unit = {},
     /** Settings → About: the version and the privacy note. */
     val onAbout: () -> Unit = {},
+    /** The session key the glasses should follow; null returns them to the board of every session. */
+    val onChooseGlassesSession: (String?) -> Unit = {},
 )
 
 @Composable
@@ -215,6 +223,9 @@ internal fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
 
         item { SectionLabel("Monitoring") }
         item { MonitoringCard(state, actions) }
+
+        item { SectionLabel("Sessions") }
+        item { SessionsCard(state, actions) }
 
         item { SectionLabel("Computers") }
         item { ComputersCard(state, actions) }
@@ -298,6 +309,29 @@ private fun MonitoringCard(state: SettingsUiState, actions: SettingsActions) {
         StatusLine(state.link.text, state.link.tone, tag = "link_state")
         state.trust?.let { NoticeText(it, error = it == SettingsCopy.PAIR_AGAIN, tag = "link_trust") }
         if (state.notificationsOff) NoticeText(SettingsCopy.NOTIFICATIONS_OFF, tag = "notifications_off")
+    }
+}
+
+/** Every session the computer reports, with a switch for the one session the glasses follow. */
+@Composable
+private fun SessionsCard(state: SettingsUiState, actions: SettingsActions) {
+    SettingsCard {
+        NoticeText(glassesLine(state.glassesChoice, state.sessions), tag = "glasses_session_line")
+        if (state.sessions.isEmpty()) {
+            NoticeText("No sessions yet. Start one with rk claude on your computer.", tag = "sessions_empty")
+        }
+        state.sessions.forEach { row ->
+            SwitchRow(
+                title = row.title,
+                subtitle = row.detail,
+                checked = row.onGlasses,
+                onChange = { on -> actions.onChooseGlassesSession(if (on) row.key else null) },
+                tag = "session_${row.key}",
+            )
+        }
+        if (state.glassesChoice.provider != null) {
+            SecondaryAction("Show every session on the glasses", { actions.onChooseGlassesSession(null) }, tag = "glasses_session_clear")
+        }
     }
 }
 

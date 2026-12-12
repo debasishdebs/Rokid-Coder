@@ -146,6 +146,13 @@ class AgentsSettingsActivity : ComponentActivity() {
             configStore.setQuiet(quiet)
             refresh()
         },
+        onChooseGlassesSession = { key ->
+            // The running service also restarts the glasses screen; with it down, the choice waits for the next open.
+            if (!CoderRuntime.chooseGlassesSession(key)) {
+                configStore.saveGlassesChoice(GlassesChoice.choosing(key, AgentsRuntime.store.sessions.value))
+            }
+            refresh()
+        },
         onRevokeAll = {
             // One id per tap. The wire sends it only over a secure link; the button is off otherwise.
             val frame = AgentdProtocolCodec.modeRevokeAll(UUID.randomUUID().toString())
@@ -241,6 +248,12 @@ class AgentsSettingsActivity : ComponentActivity() {
             historyWindowHours = configStore.historyWindowHours(),
             voiceWordLimit = configStore.voiceWordLimit(),
             nowMs = AgentsRuntime.history.now(),
+            glassesChoice = configStore.glassesChoice(),
+            sessions = sessionRows(
+                AgentsRuntime.store.sessions.value,
+                configStore.glassesChoice(),
+                AgentsRuntime.alertDirector?.pending?.value.orEmpty().map { it.sessionKey }.toSet(),
+            ),
         )
     }
 
