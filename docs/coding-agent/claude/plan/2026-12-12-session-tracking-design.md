@@ -98,10 +98,12 @@ while a session is chosen):
 
 ### The restart (stand-in: required on every switch)
 
-The phone sends a `session_changed` message to the glasses app, which drops all its interaction state, restarts its
-UI process or activity stack, and reopens on the board of the chosen session. What exactly restarts (activity stack,
-the HUD service, the whole process) is settled by a short on-device spike before the plan fixes it, because the glasses
-cannot be relaunched through the native-apps route. A glasses app that does not understand `session_changed` (an old
+The phone can already open the glasses app over the Rokid link (`BusHubService.openGlassesApp`, which calls
+`core.openOnGlasses(MAIN_ACTIVITY)`), and the wearer's PCA app relies on the same idea: when the glasses app dies (a
+phone call kills it) and the link is up, the phone reopens it (`GlassesRelauncher`). So a restart is: the glasses app
+ends, the phone opens it again, and it comes up on the board of the chosen session. What ends, and whether the
+glasses app needs a small change to end itself on a `session_changed` message, is settled by a short on-device spike
+before the plan fixes it. The native-apps launch route cannot be used: it rejects the app's own package. A glasses app that does not understand `session_changed` (an old
 install) still gets the filtered board, and the phone says the glasses app needs updating.
 
 ### Not in piece 1
