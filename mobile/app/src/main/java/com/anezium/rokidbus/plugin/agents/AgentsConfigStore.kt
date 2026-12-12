@@ -681,7 +681,7 @@ class AgentsConfigStore internal constructor(
     /**
      * The computer, over a pinned link that [fp] names, says where else it can be reached. Replaces
      * only the alternate addresses of the pairing that pin belongs to: never the primary host, the
-     * pin or any credential. False, with nothing written, when nothing changed or it is not that pairing.
+     * pin or any credential. A list without a tailnet address keeps the tailnet address already saved. False, with nothing written, when nothing changed or it is not that pairing.
      *
      * A frame naming another [port] is dropped whole: the saved port stays what we dial, so hosts
      * learned for a different port would only add addresses that cannot answer.
@@ -692,7 +692,15 @@ class AgentsConfigStore internal constructor(
             val pin = (CertPins.parse(fp) as? PinParse.Valid)?.fp ?: return false
             if ((CertPins.parse(current.fp) as? PinParse.Valid)?.fp != pin) return false
             if (port != null && port != current.port) return false
-            val learned = EndpointHosts.without(EndpointHosts.clean(hosts), current.host)
+            val told = EndpointHosts.without(EndpointHosts.clean(hosts), current.host)
+            // A computer with Tailscale off lists no tailnet address, which says nothing about whether it
+            // has one: the one we know stays, last, so the phone can still reach it away from home.
+            val kept = if (told.none(EndpointHosts::isTailnetIpv4)) {
+                current.altHosts.filter(EndpointHosts::isTailnetIpv4)
+            } else {
+                emptyList()
+            }
+            val learned = EndpointHosts.clean(told + kept)
             if (learned == current.altHosts) return false
             val edit = prefs.edit()
             EndpointHosts.encode(learned)?.let { edit.putString(KEY_AGENTD_ALT_HOSTS, it) } ?: edit.remove(KEY_AGENTD_ALT_HOSTS)
