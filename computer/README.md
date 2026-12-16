@@ -63,14 +63,15 @@ Your pairing state is kept unless you purge it: on macOS add `--purge` to `unins
 
 The installer does the setup below for you. These are the manual steps and the daemon's behavior, for running from a source checkout.
 
-`nexus-agentd` is the Windows PC-side monitor for Nexus Agents mission control. It receives
+`nexus-agentd` is the computer-side monitor for Rokid Coder. It runs on macOS, and on
+Windows inside your WSL 2 distro. It receives
 Claude Code lifecycle hooks on loopback, tails active Claude transcript JSONL files, and
-publishes authenticated session snapshots and ordered deltas to the Nexus Agents Android
-plugin.
+publishes authenticated session snapshots and ordered deltas to the Rokid Coder phone
+app.
 
 The daemon can hold Claude Code `PreToolUse` hooks while the linked phone asks the wearer
 to allow or deny a tool call. It does not auto-approve requests, accept voice commands,
-or install itself as a Windows service. The phone link is TLS only (see below).
+or install itself as a service when run from source. The phone link is TLS only (see below).
 
 ## Requirements and setup
 
