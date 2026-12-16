@@ -1,74 +1,53 @@
-# Agents
+# Rokid Coder phone app
 
-Agents is the mission-control plugin for coding-agent sessions. It watches the
-Claude Code and Codex sessions carried by `nexus-agentd`, keeps the
-connections in a low-priority foreground service,
-holds one visible monitoring notification on the phone, and renders a structured
-Nexus card plus alert bands on the glasses.
+The phone app is the middle of Rokid Coder. It links your computer to your glasses: it watches the Claude Code and
+Codex sessions your computer reports (carried by `nexus-agentd`), keeps that link in a low-priority foreground
+service with one visible monitoring notification, and draws a structured board plus alert bands on the glasses. The
+Nexus core is embedded in this one app, and the app installs the glasses app on your glasses over the Rokid link.
 
-With protocol v2 the glasses do more than watch. A session that needs you wakes
-the display with an approval, question, Done or error band; you can allow or deny,
-answer a question, reply by voice, and switch a session's approval mode, all from
-the glasses. Every link to a computer is TLS, pinned on both sides; there is no
-plaintext and no monitor-only link. See [Protocol v2](#protocol-v2),
-[Linking a computer](#linking-a-computer), [Sounds](#sounds-and-the-question-deck)
-and [Voice](#voice).
+The glasses do more than watch. A session that needs you wakes the display with an approval, question, Done or error
+band; you can allow or deny, answer a question, reply by voice, and switch a session's approval mode, all from the
+glasses. The phone lists every session and lets you choose the one session the glasses follow (Settings, Sessions).
+Every link to a computer is TLS, pinned on both sides; there is no plaintext and no monitor-only link. See
+[Protocol v2](#protocol-v2), [Linking a computer](#linking-a-computer), [Sounds](#sounds-and-the-question-deck) and
+[Voice](#voice).
 
 ## Quick start
 
-End to end, computer to phone to glasses:
+End to end, computer to phone to glasses. The root [README](../../README.md) and [`docs/INSTALL.md`](../../docs/INSTALL.md)
+have the short version; this is the phone's side of it.
 
-1. **Run the daemon on the computer**, from `computer/`:
+1. **Install the computer helper** from the Releases page: the macOS `.dmg` or the Windows installer (see
+   [`computer/README.md`](../../computer/README.md)). It installs `agentd`, the `rk` launcher and the plugins.
 
-   ```bash
-   npm install && npm run build
-   node dist/cli.js install-hooks   # merges Claude Code hooks into ~/.claude/settings.json, once
-   node dist/cli.js run             # loopback :8791 for hooks, WebSocket :8792 for the phone
-   ```
+2. **Install the phone app** (this APK) and open it. It walks you through setup: the Hi Rokid link to your glasses,
+   then the glasses app, which the phone installs on the glasses for you.
 
-2. **Install the plugin on the phone** (this APK) and approve it in the Nexus
-   app; **install a compatible `glasses-hub` build** on the glasses if the
-   wearer's own hasn't shipped this yet.
-
-3. **Pair the phone with the computer.** Both sides must agree: the phone
-   decides which computers it lets in, and agentd decides which phones it
-   trusts. The app walks you through it (see [Guided pairing](#guided-pairing)):
-   - On the computer, run `rk claude` or `rk codex` (each offers to pair when
-     no phone is paired yet), type `/rokid:pair` in Claude, or run `agentd pair`.
-     Each opens agentd's two-minute window for one new phone.
-   - On the phone, tap **Add your first computer** in Settings, then **Open the
-     door for two minutes**. The screen says "Waiting for your computer…", then
-     "Paired with <name> ✓". The phone and computer need the same Wi-Fi or
-     Tailscale. On the glasses, the **Pair a computer** row does the same.
-   - No automatic discovery (different networks)? Run `agentd pair` and use
-     **Add a computer → paste pairing line** on the phone.
-   - Every link is TLS, pinned both ways, and always steers (allow, deny,
-     answer, reply). There is nothing to turn on, and no monitor-only mode.
+3. **Pair the phone with the computer.** Both sides must agree: the phone decides which computers it lets in, and
+   agentd decides which phones it trusts. The app walks you through it (see [Guided pairing](#guided-pairing)):
+   - On the computer, run `rk claude` or `rk codex` (each offers to pair when no phone is paired yet), type
+     `/rokid:pair` in Claude, or run `agentd pair`. Each opens agentd's two-minute window for one new phone.
+   - On the phone, tap **Add your first computer** in Settings, then **Open the door for two minutes**. Both sides then
+     show a 6-digit code: confirm on the phone only when the two codes are the same. The screen ends with "Paired with
+     <name>". The phone and computer need the same Wi-Fi or Tailscale. On the glasses, the **Pair a computer** row does
+     the same.
+   - No automatic discovery (different networks)? Run `agentd pair` and use **Add a computer, paste pairing line** on
+     the phone.
+   - Every link is TLS, pinned both ways, and always steers (allow, deny, answer, reply). There is nothing to turn on.
      See [Linking a computer](#linking-a-computer).
-   - A computer or phone paired before Plan 4 is asked to pair again, once.
-   - Away from home: install Tailscale on both ends and sign in with the same
-     account. No re-pairing is needed afterward.
+   - Away from home: install Tailscale on both ends and sign in with the same account, and keep it running on the
+     computer. No re-pairing is needed afterward.
 
 4. **Settings the phone needs to actually keep running:**
-   - **Let Agents keep running** — the standard Android battery exemption
-     prompt, in Settings.
-   - If the phone still freezes the process with the screen off (seen on a
-     Vivo device): **Open App info → Battery usage → Allow background power
-     usage**. That's a ROM-level battery manager Android's own exemption API
-     cannot reach, not something the plugin can request directly.
-   - **Allow Speech to text and Text to speech** for Agents in the Nexus app,
-     under Plugin access. The voice features need both, and the grant is
-     asked again after this update (see [Voice](#voice)).
-   - `allowTerminalInput: true` in the **computer's**
-     `~/.nexus-agentd/config.json` — off by default, needed only for typing a
-     reply into a session from the glasses (see below).
+   - **Let Rokid Coder keep running**: the standard Android battery exemption prompt, in Settings.
+   - If the phone still freezes the process with the screen off (seen on a Vivo device): **Open App info, Battery
+     usage, Allow background power usage**. That is a ROM-level battery manager Android's own exemption API cannot
+     reach, not something the app can request directly.
 
-5. **On the glasses:** the board shows every watched session. ENTER opens a
-   pending permission (Allow/Deny), or opens a session's conversation.
-   Pressing ENTER again inside a conversation offers to type a reply — this
-   only works for a session actually running inside `screen` or `tmux` on the
-   computer, per [Typing a reply into a session](#typing-a-reply-into-a-session)
-   below.
+5. **On the glasses:** the board shows your sessions (or only the one you chose on the phone). ENTER opens a pending
+   approval (Allow or Deny), or a session's menu. Replies by voice are typed into the session when it was started with
+   `rk claude` or `rk codex`, either through the screen or, with **Reply method: Official channel** in Settings, through
+   Claude Code's channel (see [Typing a reply into a session](#typing-a-reply-into-a-session)).
 
 ## Configuration
 
@@ -225,7 +204,7 @@ phone. Both directions are TLS (1.2 or later), pinned both ways:
   `repair_needed`, or a `hello_ack` that does not steer), the phone stops
   retrying in a loop and shows "Pair again — this computer no longer trusts this
   phone". Settings reads "Not connected — pair again". This is what a phone
-  paired before Plan 4, or after `agentd pair --rotate-steer` or `agentd phones
+  paired with an older build, or after `agentd pair --rotate-steer` or `agentd phones
   forget`, sees.
 - **Inbound, computer dials the phone.** The phone advertises `tls:true` in
   its discovery reply and serves TLS with a self-signed certificate held in
@@ -257,8 +236,7 @@ The zero-setup link covers the home Wi-Fi. Everywhere else it rides a
 [Tailscale](https://tailscale.com) network, and the setup is deliberately
 short:
 
-1. Install Tailscale on the phone — the plugin's *Away from home* section
-   offers the Play Store button — and on the computer: Windows and macOS from
+1. Install Tailscale on the phone (Settings, Connectors, Tailscale opens the Play Store) and on the computer: Windows and macOS from
    <https://tailscale.com/download>, Linux with
    `curl -fsSL https://tailscale.com/install.sh | sh` followed by
    `sudo tailscale up`.
@@ -368,7 +346,7 @@ Sessions are opt-in: an unattached session sends nothing.
 
 ### Voice
 
-Voice goes through the Nexus `stt` and `tts` capabilities. The plugin does not
+Voice goes through the Nexus `stt` and `tts` capabilities. The app does not
 open the microphone itself and logs no spoken text.
 
 - **Reply by voice.** From a session's menu, "Reply by voice" starts one
@@ -416,13 +394,6 @@ The view is the start, the middle and the end, joined by visible ellipses
   opens it in the paged output reader.
 - The same view is used when you review a long free-text answer to a question.
   The follow-up itself is still capped at 16 KiB.
-
-**Re-approve the grant after updating.** The plugin's manifest now declares the
-`stt` and `tts` capabilities (`CAPABILITIES=surfaces,stt,tts`). Nexus resets a
-plugin's grant when its capabilities change, so open the Nexus app, go to
-**Plugin access** and allow **Agents** for Speech to text and Text to speech.
-Until you do, voice features say "Voice unavailable" and the alert sounds stay
-silent; the bands and board still work.
 
 ### Sounds and the question deck
 
@@ -498,15 +469,18 @@ over it (U1). Open Settings, **Alert history**. It is newest first. Each row is
 
 ### Typing a reply into a session
 
-ENTER inside an open conversation offers to type into that session, using the
-same editable field Relay and Assistant use for reply-by-typing. agentd cannot
-own an already-running session's process, so it types the way a person would:
-`screen -X stuff` or `tmux send-keys` puts the text in the session's own input
-buffer, one send for the text and a second for the carriage return. This only
-reaches a session actually running inside `screen` or `tmux` on the computer —
-a session started plainly in a terminal, or one the daemon spawned itself,
-does not offer the field, and neither does a session mid-turn, since typing
-into a turn in progress would land mid-thought rather than at a prompt.
+ENTER inside an open conversation offers to reply. A reply reaches the session in one of two ways, chosen in Settings
+under **Reply method** (it applies to the next `rk claude`):
+
+- **Screen** (the default): `rk claude` and `rk codex` own the session's terminal, so agentd types the reply the way a
+  person would, after checking the screen: the prompt box is empty, nothing is waiting on a dialog, and the text is
+  typed exactly once. A reply never goes over a dialog or over text you started typing yourself.
+- **Official channel** (Claude Code only): the reply is pushed into the running session through Claude Code's channels
+  feature, with no screen reading. It needs an account that allows channels. Replies sent while the session is busy
+  queue first-in-first-out, like text typed into the prompt box mid-task.
+
+A plain session that was not started with `rk claude` or `rk codex` has no terminal agentd can type into, so it takes
+approvals and questions but not typed replies. The launcher's rules are in [`computer/README.md`](../../computer/README.md).
 
 ## Implemented protocols
 
@@ -534,7 +508,7 @@ waits for a new authoritative snapshot.
 ### Protocol v2
 
 Protocol v2 is the same connection with more frames, defined in
-`agentd/src/protocol-v2.ts` and mirrored byte for byte by the plugin's codec
+`computer/src/protocol-v2.ts` and mirrored byte for byte by the plugin's codec
 and the fixtures in `contracts/`.
 
 - **Agent to phone:** `session_upsert` gains the v2 fields (`mode`
@@ -582,19 +556,14 @@ The module uses the same first-party namespace, `minSdk 30`, SDK project
 dependency, signing script, AndroidX Core/coroutines versions, JUnit stack, and
 JSON choice as Transit, plus the repository’s existing OkHttp `4.12.0`.
 
-## Phase 1 limits and risks
+## Limits and risks
 
-- The HUD can show 63 session rows because a Nexus card is limited to 64 rows
-  including the header.
-- No boot receiver is present. Monitoring starts after configuration, an
-  explicit connection test, or a Nexus HUD open, as required for Phase 1.
-- Approve/deny and session spawning exist; typed replies to a running session
-  exist too, but only when that session happens to be running inside `screen`
-  or `tmux` on the computer — agentd types into it the way a person would
-  rather than owning the process, and a session outside a multiplexer simply
-  does not offer the reply field. Voice follow-ups need the `stt` grant and
-  the limits in [Modes and their limits](#modes-and-their-limits).
-- **The phone may stop running Agents altogether, not merely throttle it.**
+- Monitoring restarts after the phone reboots, when it was on (a boot receiver), and starts again from the app or a
+  glasses open.
+- Approve and deny, session starts from the glasses, and typed replies exist, with the limits in
+  [Modes and their limits](#modes-and-their-limits): a session started plainly in a terminal takes approvals and
+  questions but not typed replies.
+- **The phone may stop running Rokid Coder altogether, not merely throttle it.**
   Measured on a Vivo device: Android froze the process outright
   (`cgroup.freeze=1`, no CPU time accruing) while the service still reported
   `isForeground=true`. A frozen process is worse than a slow one — the kernel
