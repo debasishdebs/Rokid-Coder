@@ -243,6 +243,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/out"
           tar -xzf "$RUNNER_TEMP/archive/$ARCHIVE" -C "$RUNNER_TEMP/bundle"
 
+      - name: Pull the image through a mirror
+        shell: bash
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          # Docker Hub throttles the shared runner addresses (toomanyrequests). The mirror serves the same official
+          # image; the tag below keeps the name the checks and the report use, and Docker Hub is the fallback.
+          if docker pull "mirror.gcr.io/library/$IMAGE"; then
+            docker tag "mirror.gcr.io/library/$IMAGE" "$IMAGE"
+          else
+            docker pull "$IMAGE"
+          fi
+
       - name: Run the four checks with no Node and no compiler, every exec traced
         shell: bash
         env:
