@@ -48,7 +48,7 @@ hubs refuse the whole plugin.
 This is the verified way to build and test a module:
 
 ```
-./gradlew :mobile:agents:testDebugUnitTest :mobile:agents:assembleDebug
+./gradlew :mobile:app:testDebugUnitTest :mobile:app:assembleDebug
 ```
 
 Swap the module for whichever one you touched (`:phone-hub`, `:glasses-hub`,
