@@ -187,6 +187,19 @@ class AlertNoticesTest {
     }
 
     @Test
+    fun a_command_the_band_cuts_is_not_allowed_from_the_band() {
+        // 500 characters do not fit the band's 352: the end is hidden, so the band offers no Allow even though
+        // agentd did not mark it truncated. More still opens the whole text.
+        val long = alert(body = "echo " + "a".repeat(495) + " && rm -rf ~")
+        assertEquals(listOf("deny", "more"), AlertNotices.build(long, wake = true).actionIds())
+        assertTrue(AlertNotices.bodyCut(long))
+        // One that fits keeps Allow.
+        val fits = alert(body = "x".repeat(352))
+        assertEquals(listOf("allow", "deny", "more"), AlertNotices.build(fits, wake = true).actionIds())
+        assertFalse(AlertNotices.bodyCut(fits))
+    }
+
+    @Test
     fun output_reader_opens_at_the_newest_message_and_older_ones_are_above() {
         val done = alert(kind = AlertKind.DONE, body = "Fixed the flaky test")
         val full = "First paragraph. ".repeat(500)

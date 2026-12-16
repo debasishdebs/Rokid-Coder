@@ -107,3 +107,42 @@ test("malformed settings abort without writes or backups", async () => {
     await fsp.rm(tempDir, { recursive: true, force: true });
   }
 });
+
+test("install keeps the mode of a private settings file and makes a new one private", { skip: process.platform === "win32" }, async () => {
+  const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "nexus-agentd-settings-"));
+  const settingsPath = path.join(tempDir, ".claude", "settings.json");
+  const before = process.umask(0o022);
+  try {
+    await fsp.mkdir(path.dirname(settingsPath), { recursive: true });
+    await fsp.writeFile(settingsPath, JSON.stringify({ env: { TOKEN: "t" } }), { mode: 0o600 });
+    installHooks("/opt/rokid/agentd", { settingsPath });
+    assert.equal(fs.statSync(settingsPath).mode & 0o777, 0o600, "a 0600 file stays 0600 under umask 022");
+    uninstallHooks({ settingsPath });
+    assert.equal(fs.statSync(settingsPath).mode & 0o777, 0o600);
+    const fresh = path.join(tempDir, "fresh", "settings.json");
+    installHooks("/opt/rokid/agentd", { settingsPath: fresh });
+    assert.equal(fs.statSync(fresh).mode & 0o777, 0o600, "a new file is private");
+  } finally {
+    process.umask(before);
+    await fsp.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("the hook command is one safe shell word even for a path with quotes and shell syntax", { skip: process.platform === "win32" }, async () => {
+  const { execFileSync } = require("node:child_process");
+  const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "nexus-agentd-settings-"));
+  const settingsPath = path.join(tempDir, "settings.json");
+  const root = path.join(tempDir, `it's "odd" $(touch ${path.join(tempDir, "pwned")}) \`x\``);
+  try {
+    installHooks(root, { settingsPath });
+    const settings = JSON.parse(await fsp.readFile(settingsPath, "utf8"));
+    const command = forwarderCommands(settings)[0];
+    assert.ok(command.startsWith("node '"), command);
+    const word = command.slice("node ".length);
+    const echoed = execFileSync("sh", ["-c", `printf %s ${word}`], { encoding: "utf8" });
+    assert.equal(echoed, path.resolve(root, "dist", "hook-forward.js"));
+    assert.equal(fs.existsSync(path.join(tempDir, "pwned")), false, "nothing in the path ran");
+  } finally {
+    await fsp.rm(tempDir, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { makeWorld } = require("./fixtures/plugin-cli/harness");
 const { parseAnswers } = require("../dist/setup/answers.js");
@@ -80,6 +81,33 @@ test("uninstall_keeps_state_unless_purge", async (t) => {
   assert.ok(!fs.existsSync(path.join(world.home, ".nexus-agentd")));
   assert.ok(!fs.existsSync(path.join(rc, "tls")));
   assert.ok(!fs.existsSync(path.join(rc, "backups")));
+});
+
+test("purge_refuses_a_state_directory_that_is_the_home_or_above_it", async (t) => {
+  const { purgeRefusal } = require("../dist/setup/uninstall.js");
+  const home = path.join(os.tmpdir(), "someone");
+  assert.match(purgeRefusal(home, home), /home directory/);
+  assert.match(purgeRefusal(path.dirname(home), home), /contains your home/);
+  assert.match(purgeRefusal(path.parse(home).root, home), /filesystem root/);
+  assert.match(purgeRefusal(path.join(path.parse(home).root, "data"), home), /too close/);
+  assert.equal(purgeRefusal(path.join(home, ".rokid-coder"), home), undefined);
+  assert.equal(purgeRefusal(path.join(home, "Documents", "rokid-state"), home), undefined);
+
+  // End to end: a config that points the state at the home directory loses nothing but our own state.
+  const world = makeWorld(t);
+  await world.seed08();
+  world.cli("claude");
+  assert.equal(world.install(world.bundle("1.0.0-test.1")).status, 0);
+  const keep = path.join(world.home, "keep-me.txt");
+  fs.writeFileSync(keep, "mine");
+  const configPath = path.join(world.home, ".nexus-agentd", "config.json");
+  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  config.rokidCoder = { ...(config.rokidCoder || {}), stateDir: world.home };
+  fs.writeFileSync(configPath, JSON.stringify(config));
+  const purge = world.run(["uninstall", "--purge", "--yes"]);
+  assert.equal(purge.status, 0, purge.output);
+  assert.match(purge.stdout, /alone: it is your home directory/);
+  assert.equal(fs.readFileSync(keep, "utf8"), "mine");
 });
 
 test("uninstall_stops_and_stays_retryable_when_plugin_removal_fails", async (t) => {

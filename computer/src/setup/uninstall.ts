@@ -22,6 +22,21 @@ function removeIfEmpty(dir: string): void {
  * still exists), the program files and, on WSL, the bundles. State is kept,
  * unless `purge`, which needs a typed `purge` or `--yes`.
  */
+/**
+ * Why `dir` must not be deleted by a purge, or undefined when it may be: the home directory, anything
+ * above it, a filesystem root, or a path so shallow it cannot be a state directory of ours.
+ */
+export function purgeRefusal(dir: string, home: string): string | undefined {
+  const absolute = path.resolve(dir);
+  const homeAbsolute = path.resolve(home);
+  if (absolute === path.parse(absolute).root) return "is a filesystem root";
+  if (absolute === homeAbsolute) return "is your home directory";
+  const up = path.relative(absolute, homeAbsolute);
+  if (up !== "" && !up.startsWith("..") && !path.isAbsolute(up)) return "contains your home directory";
+  if (absolute.split(path.sep).filter(Boolean).length < 2) return "is too close to the filesystem root";
+  return undefined;
+}
+
 export async function uninstall(ctx: SetupContext, options: { purge: boolean; yes: boolean }): Promise<number> {
   const locations = stateLocations(ctx.home, ctx.env);
   if (options.purge && !options.yes) {
@@ -82,6 +97,12 @@ export async function uninstall(ctx: SetupContext, options: { purge: boolean; ye
   // 5
   if (options.purge) {
     for (const dir of [locations.nexusDir, locations.stateDir, path.join(programDir(ctx.home), "backups")]) {
+      const why = purgeRefusal(dir, ctx.home);
+      if (why !== undefined) {
+        // A state directory set to something broad (a config or environment mistake) is never wiped.
+        ctx.io.write(`Left ${dir} alone: it ${why}.\n`);
+        continue;
+      }
       rmSync(dir, { recursive: true, force: true });
     }
     rmSync(path.join(programDir(ctx.home), "setup-journal.json"), { force: true });

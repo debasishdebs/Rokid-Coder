@@ -226,6 +226,9 @@ async function startDaemonUndoable(daemonOptions: DaemonOptions, undoOnFailure: 
           return { removed: removed.length, empty: pins.isEmpty() };
         }
         if (op === "forget_all") {
+          // A pairing already confirmed on this side and waiting for the phone would otherwise finish after the
+          // revoke and write a fresh pin: revoking everything also ends the window and any attempt in progress.
+          pairing.cancel();
           pins.forgetAll();
           return {};
         }

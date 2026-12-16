@@ -373,6 +373,30 @@ test("a_command_in_the_same_turn_does_not_overtake_a_reply_on_an_idle_session", 
   command.catch(() => undefined);
 });
 
+test("a_reply_never_goes_to_a_session_the_process_has_already_left", async () => {
+  // After /resume or /clear the same Claude process reports a new session id before rk rebinds: the old key
+  // must not receive the reply into the new conversation.
+  const { port, router, file } = setup({ channel: "ready", status: "idle" });
+  file.sessionId = "some-other-session";
+  assert.deepEqual(await router.followup(KEY, "for the old session", notHeld), { ok: false, error: "busy" });
+  assert.deepEqual(port.pushed, []);
+});
+
+test("a_screen_reply_that_would_run_as_a_command_is_refused_and_nothing_is_typed", async () => {
+  for (const text of ["/clear", "  /exit now", "!rm -rf ~"]) {
+    const { port, router, logs } = setup({ channel: "none", status: "idle" });
+    assert.deepEqual(await router.followup(KEY, text, notHeld), { ok: false, error: "command_like" }, text);
+    assert.deepEqual(port.typed, []);
+    assert.equal(count(logs, "reply_refused"), 1);
+    assert.equal(JSON.stringify(logs).includes("rm -rf"), false, "the text is never logged");
+  }
+  // A reply that merely mentions a path or a command later in the line is ordinary text.
+  const ok = setup({ channel: "none", status: "idle" });
+  const sent = ok.router.followup(KEY, "please run /clear later", notHeld);
+  await ok.finishTyped();
+  assert.deepEqual(await sent, { ok: true });
+});
+
 test("the_channel_queue_is_capped_per_session_and_the_excess_fails_busy_at_once", async () => {
   const { port, router, flags } = setup({ channel: "ready" });
   flags.asking = true;

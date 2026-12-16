@@ -96,6 +96,21 @@ class AlertCoordinatorTest {
         }
     }
 
+    @Test
+    fun an_allow_pressed_on_a_band_that_hid_the_end_of_the_command_is_refused() {
+        val coordinator = AlertCoordinator(clock = { 0L })
+        val frame = JSONObject()
+            .put("type", "alert").put("v", 2).put("id", "L").put("sessionKey", "claude:s1")
+            .put("kind", "approval").put("title", "approval").put("body", "echo " + "a".repeat(495) + " && rm -rf ~")
+            .put("waiting", 0).put("reason", "new").put("actions", JSONArray(listOf("allow", "deny")))
+        coordinator.onAlert(AgentdProtocolCodec().parse(frame.toString()) as AgentdAction.Alert)
+        val effects = coordinator.onAction("L", AlertCoordinator.ALLOW, secure = true)
+        assertTrue(effects.none { it is Effect.Send && JSONObject(it.line).optString("type") == "alert_action" })
+        assertTrue(effects.any { it is Effect.Brief && it.body == AlertNotices.COMMAND_CUT })
+        // Deny still goes.
+        assertEquals(listOf("alert_action"), types(coordinator.onAction("L", AlertCoordinator.DENY, secure = true)).filter { it == "alert_action" })
+    }
+
     // ------------------------------------------------------------ alerts of a session not on the glasses
 
     @Test
