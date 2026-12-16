@@ -118,6 +118,15 @@ Last updated 2026-11-15. The detailed SDD ledgers exist only on the original Mac
 
 6. Add a GitHub Actions `windows-latest` job for agentd tests.
 
+## Lessons from rc.15 to rc.21
+
+- CI flakes seen so far were handled by rerunning the failed job once: a shortage of hosted macOS runners, a Chocolatey 503 on the Windows NSIS step, a Maven Central 429 on a lint dependency, and Robolectric artifact download failures. A real failure is investigated, never just rerun.
+- Only CI-signed builds can replace an installed phone app. A local debug build has another signature, and a reinstall wipes the pairing, so device tests use the rc's draft release.
+- With the phone and the glasses both attached to the Mac, a bare `adb` is ambiguous. Target the phone with `adb -s <its serial>`, and never use glasses adb.
+- The phone link keeps a list of the computer's addresses. It keeps the last known Tailscale address when the computer lists none (rc.19), and the computer's Tailscale must be running for away-from-home use.
+- Claude marks a session `done` when it exits or is cleared, and agentd keeps the row for 30 minutes. The glasses choice treats a done row as ended (rc.21).
+- Unit tests of the glasses screen need the store and the saved choice reset in teardown. The render settles after a short delay, so the tests advance the looper.
+
 ## Hard rules (unchanged)
 - Never type `/model` into a real `claude`: it rewrites the user's default model.
 - Never edit the user's `~/.claude` or `~/.codex` config. Tests use temp state dirs, never the real `~/.rokid-coder`.
