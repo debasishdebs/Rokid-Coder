@@ -199,6 +199,14 @@ object AlertNotices {
         return cut(text, TITLE_CHARS)
     }
 
+    /**
+     * The band shows [BODY_CHARS] of an approval and ends it with an ellipsis. A command longer than that is cut
+     * on the band, whatever agentd's own `truncated` says, so what is hidden is never allowed from the band:
+     * "More" opens the whole text, and its card offers Allow there.
+     */
+    internal fun bodyCut(alert: AgentdAction.Alert): Boolean =
+        refusal(alert) == null && alert.body.line(Int.MAX_VALUE).length > BODY_CHARS
+
     private fun body(alert: AgentdAction.Alert): String? {
         // A question the glasses cannot answer as sent says so, and where to answer it (R124).
         refusal(alert)?.let { return it }
@@ -222,8 +230,8 @@ object AlertNotices {
     private fun actions(alert: AgentdAction.Alert): List<NexusNoticeAction> =
         when (alert.kind) {
             AlertKind.APPROVAL -> buildList {
-                // A command the wearer cannot see whole is never allowed from the glasses (R128).
-                if (!alert.truncated) add(NexusNoticeAction(AlertCoordinator.ALLOW, "check", "Allow"))
+                // A command the wearer cannot see whole, cut by agentd or by this band, is never allowed from the band (R128).
+                if (!alert.truncated && !bodyCut(alert)) add(NexusNoticeAction(AlertCoordinator.ALLOW, "check", "Allow"))
                 add(NexusNoticeAction(AlertCoordinator.DENY, "close", "Deny"))
                 add(NexusNoticeAction(AlertCoordinator.MORE, "dot", "More"))
             }

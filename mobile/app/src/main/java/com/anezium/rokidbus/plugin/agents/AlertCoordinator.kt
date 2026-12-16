@@ -221,7 +221,10 @@ class AlertCoordinator(
         val alert = episode?.alert?.takeIf { it.id == id } ?: return listOf(noLongerWaiting())
         val effects = evidence(id).toMutableList()
         when (action) {
-            ALLOW, DENY -> effects += answer(id, action, secure)
+            // The band's own cut of a long command: an Allow pressed on a band that hid the end is refused, like one
+            // agentd cut; the card behind More shows the whole text and answers from there.
+            ALLOW -> effects += if (AlertNotices.bodyCut(alert)) Effect.Brief(NOT_SENT, AlertNotices.COMMAND_CUT) else answer(id, action, secure)
+            DENY -> effects += answer(id, action, secure)
             // A card for the wrong kind would offer what agentd cannot take.
             MORE -> if (alert.kind == AlertKind.APPROVAL) {
                 cards[id] = alert
