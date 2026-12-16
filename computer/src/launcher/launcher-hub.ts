@@ -68,7 +68,7 @@ export interface TypeCommand {
  * `too_long` is agentd's own: the command would not fit in one frame, so it
  * was never sent. It is a hard failure, never worth retrying.
  */
-export type SendError = CommandError | "too_long" | "channel_unavailable";
+export type SendError = CommandError | "too_long" | "channel_unavailable" | "command_like";
 
 /** Why a session's reply channel is not usable, as `rk` classes it. */
 export type ChannelReason = "not_connected" | "blocked_banner" | "spawn_failed";

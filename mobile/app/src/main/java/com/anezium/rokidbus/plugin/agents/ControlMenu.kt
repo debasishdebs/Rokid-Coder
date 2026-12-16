@@ -95,6 +95,10 @@ object ControlMenu {
 
     /** agentd could not read Claude's screen (no prompt box found), whatever Claude was doing; retryable, nothing was consumed. */
     const val SCREEN_UNREADABLE = "screen_unreadable"
+
+    /** A reply that starts with / or ! would run as a command at Claude's prompt, so agentd refuses it. */
+    const val COMMAND_LIKE = "command_like"
+    const val COMMAND_LIKE_FOLLOWUP = "A reply can't start with / or !: say it another way"
     const val SCREEN_UNREADABLE_FOLLOWUP = "Could not read Claude's screen, try again or reply at the laptop"
 
     /** R152: typed into the session, then the launcher failed; the id stays spent. */
@@ -655,6 +659,7 @@ object ControlMenu {
         NOT_LAUNCHER -> NOT_LAUNCHER_FOLLOWUP
         NOT_SENT -> NOT_SENT_FOLLOWUP
         SCREEN_UNREADABLE -> SCREEN_UNREADABLE_FOLLOWUP
+        COMMAND_LIKE -> COMMAND_LIKE_FOLLOWUP
         else -> null
     }
 

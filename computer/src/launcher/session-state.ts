@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { FollowupState, SessionKey } from "../protocol-v2";
 import type { ChannelState, CommandResult, SendError, TypeCommand, WriteCheckPhase } from "./launcher-hub";
-import { bgReplyText } from "./paste-text";
+import { bgReplyText, looksLikeCommand } from "./paste-text";
 
 /**
  * Where a launcher-bound Claude session stands, for typing into it (R55):
@@ -857,6 +857,12 @@ export class SessionStates {
     }
     const file = this.readSession(binding.claudePid);
     const own = file !== undefined && (file.sessionId === undefined || file.sessionId === key.slice(key.indexOf(":") + 1));
+    if (file !== undefined && !own) {
+      // The process reports another session than this key: it left this one (/resume, /clear) and rk has not
+      // rebound yet. A reply for the old session would land in the new conversation, so it waits, and ends
+      // as busy if the binding does not catch up.
+      return "wait";
+    }
     if (own && file.status === "waiting") {
       return "wait";
     }
@@ -1442,6 +1448,11 @@ export class LauncherRouter {
     deliverHeld: () => RouteOutcome,
     deadline?: number,
   ): Promise<RouteOutcome> {
+    if (looksLikeCommand(text)) {
+      // Typed at the prompt it would run as a slash command or a shell line; a reply is never one.
+      this.log?.("reply_refused", { session: key, reason: "command_like" });
+      return fail("command_like");
+    }
     this.log?.("reply_route", { session: key, route: "screen" });
     // Only a text Claude can echo whole may take the background route.
     const ready = await this.waitForReady(key, gen, epoch, true, bgReplyText(text) !== undefined, deadline);

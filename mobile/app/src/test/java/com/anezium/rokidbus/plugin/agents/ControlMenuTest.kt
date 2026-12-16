@@ -514,6 +514,13 @@ class ControlMenuTest {
     }
 
     @Test
+    fun a_reply_that_would_run_as_a_command_is_refused_in_plain_words() {
+        val hint = "A reply can't start with / or !: say it another way"
+        assertEquals(hint, ControlMenu.followupRejection("command_like", 120))
+        assertEquals(hint, ControlMenu.ackNotice(AgentdAction.Ack("m", "rejected", "command_like"), followup = true))
+    }
+
+    @Test
     fun a_reply_agentd_could_not_read_the_screen_for_says_so_and_is_not_called_busy() {
         val hint = "Could not read Claude's screen, try again or reply at the laptop"
         val ack = AgentdAction.Ack("m", "rejected", "screen_unreadable")

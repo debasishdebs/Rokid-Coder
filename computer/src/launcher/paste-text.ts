@@ -4,6 +4,15 @@ export function pasteText(text: string): string {
 }
 
 /**
+ * Text Claude would take as a command if it were typed at the prompt: a slash command (`/clear`, `/exit`) or a
+ * shell line (`!rm ...`). A voice reply is words for Claude, never a command, so it is refused, not typed.
+ */
+export function looksLikeCommand(text: string): boolean {
+  const first = text.trimStart()[0];
+  return first === "/" || first === "!";
+}
+
+/**
  * A background reply is confirmed by finding its text, whole, on Claude's input
  * line, so it must be a text Claude echoes verbatim: one line (Ctrl+U clears
  * one), and short enough that Claude does not fold the paste into a
