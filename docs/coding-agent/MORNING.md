@@ -167,5 +167,5 @@ Every plan was built in parallel and got one Codex review plus a fix wave. The f
   - create the `release` Environment with you as the required reviewer
   - allow Actions to create PRs
 - **Push `rokid-coder-v1.0.0-rc.1`.** CI's first run will likely need one fix round.
-- **Run the gates:** the device checklist `docs/coding-agent/claude/plan/2026-11-15-v1-device-checklist.md` (75 required rows), Windows W1–W9, and macOS 13 M1–M3.
+- **Run the gates:** the device checklist `docs/coding-agent/claude/plan/2026-11-15-v1-device-checklist.md` (75 required rows), Windows W1–W9, and macOS 13 M1–M3 (dropped 2026-12-17).
 - **Approve publish-release.**

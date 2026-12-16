@@ -6,7 +6,7 @@ Rokid-Coder puts your Claude Code and Codex sessions on your Rokid glasses. When
 
 - Rokid glasses with a display, and the Hi Rokid app that came with them.
 - An Android phone (Android 11 or later).
-- A Mac (macOS 13 or later) or a Windows 11 PC (22H2 or later, with WSL 2, which the installer checks for you).
+- A Mac (macOS 15 or later (older versions are not tested)) or a Windows 11 PC (22H2 or later, with WSL 2, which the installer checks for you).
 - Claude Code and/or Codex on that computer. If you do not have one yet, the computer setup offers to install it, and you can skip that.
 - Your phone and computer on the same Wi-Fi, or both on Tailscale.
 

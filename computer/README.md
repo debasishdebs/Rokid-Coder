@@ -6,7 +6,7 @@ Download the installer from <https://github.com/debasishdebs/Rokid-Coder/release
 
 ## Requirements
 
-- **macOS 13 or later**, Apple silicon or Intel. Pick the `arm64` or `x64` file to match your Mac.
+- **macOS 15 or later (older versions are not tested)**, Apple silicon or Intel. Pick the `arm64` or `x64` file to match your Mac.
 - **Windows 11 22H2 (build 22621) or later with WSL 2** and a distro with glibc 2.35 or newer, such as Ubuntu 22.04 or 24.04. The installer checks WSL for you and says how to fix what is missing.
 - Your phone and computer on the same Wi-Fi, or both on Tailscale.
 - Claude Code or Codex. You do not need them first: setup offers to install a missing one, and you can skip that step.

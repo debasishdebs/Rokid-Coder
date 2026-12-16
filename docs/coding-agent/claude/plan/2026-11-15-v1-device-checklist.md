@@ -17,7 +17,7 @@ This is the hardware gate for 1.0.0 (6c T13). It is run by the user, on the byte
 ## Setup for all checks
 
 - A phone with the rc phone app, Rokid glasses connected through Hi Rokid, and the glasses app installed from the phone.
-- One Mac (macOS 13 or later) and one Windows 11 22H2 or later computer with WSL 2 (Ubuntu), each with the rc installer. Claude Code and Codex on each.
+- One Mac (macOS 15 or later (older versions are not tested)) and one Windows 11 22H2 or later computer with WSL 2 (Ubuntu), each with the rc installer. Claude Code and Codex on each.
 - The phone and the computers on the same Wi-Fi, and Tailscale on all of them for the rows that say so.
 - "Plugin mode" is a plain `claude` or `codex` session attached with `/rokid:on` (`rokid:on` in Codex). "Launcher mode" is `rk claude` or `rk codex`. On Windows, every command runs inside WSL.
 - Every new pairing shows a code on the phone and the computer. Confirm on the phone only when both show the same code.

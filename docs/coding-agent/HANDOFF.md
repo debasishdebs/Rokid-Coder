@@ -68,7 +68,7 @@ Last updated 2026-11-15. The detailed SDD ledgers exist only on the original Mac
   - R8 finding: the app does NOT need REQUEST_INSTALL_PACKAGES.
   - **Not yet run anywhere:**
     - GitHub CI: bundles (darwin-x64, linux-x64), macos-installer, windows-installer (Pester ×43, NSIS), release, upstream-sync. Expect one CI iteration.
-    - The user's hardware gates: the 1.0 device checklist (75 required rows), Windows W1–W9, the macOS 13 VM M1–M3.
+    - The user's hardware gates: the 1.0 device checklist (75 required rows), Windows W1–W9, the macOS 13 VM M1–M3 (dropped 2026-12-17).
   - **USER ACTIONS before release:**
     1. Create the PKCS12 release key (keytool, alias rokid-coder). Add the secrets NEXUS_RELEASE_KEYSTORE_B64 / _PASSWORD / NEXUS_RELEASE_KEY_ALIAS, and give the cert SHA-256 for `rokid.releaseSignerSha256` (committed empty, so release builds fail until it is set).
     2. GitHub settings:
@@ -77,7 +77,7 @@ Last updated 2026-11-15. The detailed SDD ledgers exist only on the original Mac
        - allow Actions to create PRs
     - **U42 (2026-11-16):** the repo is private on GitHub Free, which can't use environment required reviewers. Ruling R219: the `release` environment exists WITHOUT reviewers; the manual `publish-release` dispatch by the sole maintainer is the approval, and the release gate (every required checklist row PASS, READY reviews, matching hashes) still applies. Add a reviewer if the repo goes public or Pro.
     - **Done by the user:** the release key, the three secrets, the signer pin (committed 8065ef58), the default branch = release/1.0.0.
-    3. Push an rc tag `rokid-coder-v1.0.0-rc.1` to get the draft release. Run the device checklist, W1–W9 and M1–M3 on it. Then run publish-release (manual, approval-gated).
+    3. Push an rc tag `rokid-coder-v1.0.0-rc.1` to get the draft release. Run the device checklist, W1–W9 and M1–M3 (dropped 2026-12-17) on it. Then run publish-release (manual, approval-gated).
 - **2026-11-15/16: Plan 6a is BUILT and COMPLETE on release/1.0.0.**
   - Done: T1 restructure, T2 core split, T3 one phone app, T6 SAS pairing, T12 identity + glasses app.
   - Codex final review → fix wave → READY.
@@ -89,7 +89,7 @@ Last updated 2026-11-15. The detailed SDD ledgers exist only on the original Mac
   - **6a, foundation + pairing:** `docs/coding-agent/claude/plan/2026-11-15-plan-6a-foundation-pairing.md`. **Codex READY** after 4 rounds (`…plan-6a-*`). Execute this first.
   - **6b, installers:** `…plan-6b-installers.md`. **Codex READY** (5 rounds).
     - It adds the `rokid-setup` program (T7p) for every per-user step: plugins, upgrade with rollback, uninstall.
-    - The macOS 13 VM gate is M1–M3.
+    - The macOS 13 VM gate is M1–M3 (dropped 2026-12-17).
     - Windows gates W1–W8 run on the user's laptop: W1 Task Scheduler vs HKCU Run, W3 the firewall layers.
   - **6c, onboarding + release:** `…plan-6c-onboarding-release.md`. **Codex READY** (3 rounds).
     - User actions: create the release key (keytool, GitHub secrets), and make `release/1.0.0` the default branch so scheduled workflows run.
