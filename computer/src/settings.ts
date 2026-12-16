@@ -1,9 +1,11 @@
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -112,6 +114,11 @@ function backupCurrent(filePath: string, now: () => Date): string {
   return backupPath;
 }
 
+/** A path as one shell word: single quotes, with any single quote inside closed, escaped and reopened. */
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 function writeSettings(
   filePath: string,
   settings: Record<string, unknown>,
@@ -121,7 +128,11 @@ function writeSettings(
   mkdirSync(path.dirname(filePath), { recursive: true });
   const backupPath = existed ? backupCurrent(filePath, now) : undefined;
   const tempPath = `${filePath}.${process.pid}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
+  // The file may hold tokens: it keeps the mode it had, and a new one is private. Writing the temp file
+  // and renaming it would otherwise give it the umask's mode, which can make a 0600 file world-readable.
+  const mode = existed ? statSync(filePath).mode & 0o777 : 0o600;
+  writeFileSync(tempPath, `${JSON.stringify(settings, null, 2)}\n`, { encoding: "utf8", mode });
+  chmodSync(tempPath, mode);
   renameSync(tempPath, filePath);
   return backupPath;
 }
@@ -133,7 +144,7 @@ export function installHooks(
   const filePath = options.settingsPath ?? defaultSettingsPath();
   const { settings, existed } = parseSettings(filePath);
   const hooks = hooksObject(settings, true)!;
-  const command = `node "${path.resolve(agentRoot, "dist", "hook-forward.js")}"`;
+  const command = `node ${shellQuote(path.resolve(agentRoot, "dist", "hook-forward.js"))}`;
   let changed = false;
 
   for (const eventName of HOOK_EVENTS) {
