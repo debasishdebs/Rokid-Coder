@@ -73,7 +73,7 @@ node scripts/check-docs-secrets.mjs                              # no fingerprin
 
 Download the installer for your computer from the [Releases page](https://github.com/debasishdebs/Rokid-Coder/releases). Requirements, the unsigned-installer warnings, pairing and uninstalling are in [`computer/README.md`](../computer/README.md).
 
-- **macOS 13 or later:** `rokid-coder-<version>-macos-arm64.dmg` (Apple silicon) or `-macos-x64.dmg` (Intel). Open it, right-click the `.pkg` and choose Open. Setup then runs in Terminal.
+- **macOS 15 or later (older versions are not tested):** `rokid-coder-<version>-macos-arm64.dmg` (Apple silicon) or `-macos-x64.dmg` (Intel). Open it, right-click the `.pkg` and choose Open. Setup then runs in Terminal.
 - **Windows 11 22H2 or later with WSL 2:** `rokid-coder-<version>-windows-x64.exe`. It checks Windows, WSL and the firewall, then runs setup inside your WSL distro.
 
 The installer writes `rk`, `agentd`, `rokid-setup` and `rokid-node` to `~/.rokid-coder/bin/`. `rokid-setup` has these commands:

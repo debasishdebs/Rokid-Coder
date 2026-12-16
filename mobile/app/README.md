@@ -534,7 +534,7 @@ waits for a new authoritative snapshot.
 ### Protocol v2
 
 Protocol v2 is the same connection with more frames, defined in
-`agentd/src/protocol-v2.ts` and mirrored byte for byte by the plugin's codec
+`computer/src/protocol-v2.ts` and mirrored byte for byte by the plugin's codec
 and the fixtures in `contracts/`.
 
 - **Agent to phone:** `session_upsert` gains the v2 fields (`mode`
