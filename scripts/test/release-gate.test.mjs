@@ -106,9 +106,11 @@ test("release_gate_refuses_unless_every_required_item_passes: the rc lineage", (
 });
 
 test("release_gate_refuses_unless_every_required_item_passes: the 6b gate rows", () => {
-  refuses(filled({ edit: (row) => (row.id === "MACG-M2" ? null : row) }), /MACG-M2 is missing/);
-  refuses(filled({ edit: setCell("MACG-M1", 7, "") }), /MACG-M1 .*Result is blank/);
-  refuses(filled({ edit: setCell("MACG-M3", 7, "FAIL") }), /MACG-M3 .*Result is FAIL/);
+  // The macOS 13 VM rows (MACG-M1 to M3) were dropped on 2026-12-17: macOS 13 is not supported.
+  refuses(filled({ edit: (row) => (row.id === "WINS-W2" ? null : row) }), /WINS-W2 is missing/);
+  refuses(filled({ edit: setCell("WINS-W1", 7, "") }), /WINS-W1 .*Result is blank/);
+  refuses(filled({ edit: setCell("WINS-W3", 7, "FAIL") }), /WINS-W3 .*Result is FAIL/);
+  assert.ok(!SCHEMA.rows.some((row) => row.id.startsWith("MACG-M")), "the macOS 13 gate is gone");
 });
 
 test("release_gate_refuses_unless_every_required_item_passes: the final reviews", () => {
@@ -179,9 +181,9 @@ test("the schema is T11's required-row list, with 6b's gate rows", () => {
   }
   assert.ok(ids.includes("LAUNCH-MAC-CC") && ids.includes("LAUNCH-MAC-CX"));
   assert.ok(!ids.includes("LAUNCH-WIN-CC") && !ids.includes("WINS-W9"), "U33 rows are not required");
-  for (const id of ["MACG-M1", "MACG-M2", "MACG-M3", ...Array.from({ length: 8 }, (_, i) => `WINS-W${i + 1}`)]) assert.ok(ids.includes(id), id);
+  for (const id of Array.from({ length: 8 }, (_, i) => `WINS-W${i + 1}`)) assert.ok(ids.includes(id), id);
   assert.deepEqual(SCHEMA.rows.filter((row) => row.smoke).map((row) => row.id).sort(),
     ["ALERT-MAC-CC", "ALERT-MAC-CX", "ALERT-WIN-CC", "ALERT-WIN-CX", "INSTALL-MAC", "INSTALL-WIN", "PAIR-MAC", "PAIR-WIN"]);
   assert.ok(ids.includes("PLG-CODEX-ARGS") && ids.includes("PLG-LIST-JSON"), "R218 rows");
-  assert.equal(ids.length, 75);
+  assert.equal(ids.length, 72);
 });

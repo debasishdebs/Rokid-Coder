@@ -335,21 +335,6 @@
       "cli": "—"
     },
     {
-      "id": "MACG-M1",
-      "platform": "macOS",
-      "cli": "—"
-    },
-    {
-      "id": "MACG-M2",
-      "platform": "macOS",
-      "cli": "—"
-    },
-    {
-      "id": "MACG-M3",
-      "platform": "macOS",
-      "cli": "—"
-    },
-    {
       "id": "WINS-W1",
       "platform": "Windows (WSL)",
       "cli": "—"
