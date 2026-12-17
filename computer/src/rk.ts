@@ -146,6 +146,7 @@ const AGENTD_FRAMES: ReadonlySet<string> = new Set([
   "type_command",
   "cancel_command",
   "compact_done",
+  "write_verdict",
   "prompt_submitted",
   "channel_state",
 ]);

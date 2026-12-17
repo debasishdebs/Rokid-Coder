@@ -84,7 +84,13 @@ function setup() {
   );
   const client = new LauncherClient({
     child: pty,
-    send: (frame) => frames.push(frame),
+    send: (frame) => {
+      frames.push(frame);
+      // agentd is asked right before every Enter, and says yes: nothing is pending in this harness.
+      if (frame.type === "write_check" && frame.phase === "enter") {
+        queueMicrotask(() => client.onFrame({ type: "write_verdict", cmdId: frame.cmdId, phase: frame.phase, ok: true }));
+      }
+    },
     binding: { gen: 1, uncertain: false },
     sessionsDir,
     clock,
@@ -181,6 +187,8 @@ test("our_own_paste_is_no_draft_while_a_reply_is_in_flight", async () => {
   t.draw(repaint({ input: "yes do it" }));
   t.wait(100);
   assert.deepEqual(t.drafts(), [], "the box shows our own text; agentd must not think it a draft");
+  t.wait(100);
+  await new Promise((resolve) => setImmediate(resolve)); // agentd's yes to the Enter arrives
   t.wait(100);
   assert.equal(t.pty.writes.at(-1), "\r");
   await new Promise((resolve) => setImmediate(resolve));
