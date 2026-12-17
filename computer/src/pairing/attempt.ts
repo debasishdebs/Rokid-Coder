@@ -88,6 +88,16 @@ export class SasAttempt {
     return this.stateValue;
   }
 
+  /**
+   * The pin of this attempt became durable by another road (the phone's first valid hello after a lost
+   * `pair_committed`): the attempt is as committed as if the frame had arrived.
+   */
+  markDurable(): void {
+    if (this.committed) return;
+    this.committed = true;
+    this.hooks.onChange();
+  }
+
   get abortReason(): AbortReason | undefined {
     return this.reason;
   }

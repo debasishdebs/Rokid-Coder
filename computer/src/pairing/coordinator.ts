@@ -322,6 +322,8 @@ export class PairingCoordinator {
       return false;
     }
     this.options.logger.info("phone_pinned", { how, fingerprint: shortFingerprint(fp) });
+    // A status still saying "provisional" for a pin that is durable would keep a terminal waiting for good.
+    if (this.current?.attempt === attempt) this.current.markDurable();
     return true;
   }
 

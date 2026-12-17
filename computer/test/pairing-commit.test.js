@@ -177,6 +177,9 @@ test("lost_pair_committed_recovered_by_first_valid_hello", async () => {
   assert.equal(first.steering, true);
   assert.equal(s.pins.has(cert.fingerprint256), true, "promoted to durable");
   assert.equal(s.pins.provisional(cert.fingerprint256, Date.now()), undefined);
+  // The terminal is told too: a pin made durable by the hello must not leave its status provisional for good.
+  const status = pairing.status();
+  if (status?.state === "PINNED") assert.equal(status.committed, true, "the status follows the durable pin");
 });
 
 test("agentd_restart_between_send_and_commit_recovers_via_hello", async () => {
