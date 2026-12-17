@@ -25,6 +25,8 @@ Upgrading from 0.8.0 is the same install. Setup keeps your pairing and retires t
 
 ## Install on Windows
 
+**Not part of 1.0.** The Windows installer is not built into the release and is not supported yet. The steps below describe what it does, for developers.
+
 1. Download `rokid-coder-1.0.0-windows-x64.exe` and run it as yourself, not as another account.
 2. The installer is not signed yet, so Windows SmartScreen warns. **Click More info, then Run anyway.**
 3. Choose the network mode. **Mirrored** (recommended, needs WSL 2.0.9 or later) asks your OK to set `networkingMode=mirrored` in `%UserProfile%\.wslconfig` and restart WSL, which closes every running Linux distro; a backup is kept. **NAT with a port proxy** works with any WSL, but automatic discovery does not, so you pair with the QR code or Tailscale. You can also name the WSL distro, or leave it empty for your default Ubuntu.

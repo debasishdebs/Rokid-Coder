@@ -23,7 +23,7 @@ const RC = "rokid-coder-v1.0.0-rc.3";
 const FINAL = "rokid-coder-v1.0.0";
 const COMMIT = "a".repeat(40);
 const RUN = 4242;
-const NEEDS = ["verify", "suites", "android", "android-install", "macos", "windows"];
+const NEEDS = ["verify", "suites", "android", "android-install", "macos"];
 
 const ASSETS = readReleaseAssets(path.join(ROOT, "scripts", "release-assets.txt"), "1.0.0");
 const PAYLOAD = ASSETS.filter((asset) => asset.kind === "payload");
@@ -61,7 +61,6 @@ function downloaded(dir, { drop = [] } = {}) {
     // The macOS artifact also holds the bare pkg; only the dmg (which holds it) is a release asset.
     "macos-pkg-arm64": ["rokid-coder-1.0.0-macos-arm64.dmg", "rokid-coder-1.0.0-macos-arm64.pkg"],
     "macos-pkg-x64": ["rokid-coder-1.0.0-macos-x64.dmg", "rokid-coder-1.0.0-macos-x64.pkg"],
-    "windows-exe": ["rokid-coder-1.0.0-windows-x64.exe"],
   };
   const from = path.join(dir, "artifacts");
   for (const [artifact, names] of Object.entries(artifacts)) {
@@ -79,7 +78,7 @@ test("draft_assembly_starts_without_sha256sums_and_uploads_exact_set", (t) => {
   const from = downloaded(s.dir);
 
   const pattern = s.run({}, "artifacts", "--version", "1.0.0");
-  assert.equal(pattern.stdout, "pattern={android-release,macos-pkg-arm64,macos-pkg-x64,windows-exe}\n");
+  assert.equal(pattern.stdout, "pattern={android-release,macos-pkg-arm64,macos-pkg-x64}\n");
 
   const assembled = s.run({}, "assemble", "--tag", RC, "--run", String(RUN), "--commit", COMMIT, "--from", from, "--out", out, "--notes", notes);
   assert.equal(assembled.status, 0, assembled.stdout + assembled.stderr);
@@ -115,7 +114,7 @@ test("draft_assembly_starts_without_sha256sums_and_uploads_exact_set", (t) => {
 });
 
 test("draft_fails_on_a_missing_payload_asset", (t) => {
-  for (const [drop, named] of [["windows-exe", /windows-exe/], ["rokid-coder-1.0.0-macos-x64.dmg", /rokid-coder-1\.0\.0-macos-x64\.dmg/], ["rokid-coder-glasses-1.0.0.apk", /rokid-coder-glasses-1\.0\.0\.apk/]]) {
+  for (const [drop, named] of [["macos-pkg-arm64", /macos-pkg-arm64|rokid-coder-1\.0\.0-macos-arm64\.dmg/], ["rokid-coder-1.0.0-macos-x64.dmg", /rokid-coder-1\.0\.0-macos-x64\.dmg/], ["rokid-coder-glasses-1.0.0.apk", /rokid-coder-glasses-1\.0\.0\.apk/]]) {
     const s = sandbox(t);
     const out = path.join(s.dir, "assets");
     const from = downloaded(s.dir, { drop: [drop] });
@@ -134,7 +133,6 @@ test("release-assets.txt names every 1.0 asset once", () => {
     "rokid-coder-glasses-1.0.0.apk|payload|android-release",
     "rokid-coder-1.0.0-macos-arm64.dmg|payload|macos-pkg-arm64",
     "rokid-coder-1.0.0-macos-x64.dmg|payload|macos-pkg-x64",
-    "rokid-coder-1.0.0-windows-x64.exe|payload|windows-exe",
     "SHA256SUMS|generated|",
   ]);
 });

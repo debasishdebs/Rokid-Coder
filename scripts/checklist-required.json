@@ -1,5 +1,5 @@
 {
-  "description": "The rows the release gate requires: each exactly once, with this Platform and CLI, Required = yes and Result = PASS. smoke rows must be tested on the rc being published.",
+  "description": "The rows the release gate requires: each exactly once, with this Platform and CLI, Required = yes and Result = PASS. smoke rows must be tested on the rc being published. Windows (WSL) rows are not part of v1 (owner decision 2026-12-17) and leave the gate.",
   "checklist": "docs/coding-agent/claude/plan/2026-11-15-v1-device-checklist.md",
   "reviewsDir": "docs/coding-agent/codex/reviews/",
   "plans": [
@@ -109,88 +109,6 @@
       "cli": "Codex"
     },
     {
-      "id": "ATTACH-WIN-CC",
-      "platform": "Windows (WSL)",
-      "cli": "Claude Code"
-    },
-    {
-      "id": "ATTACH-WIN-CX",
-      "platform": "Windows (WSL)",
-      "cli": "Codex"
-    },
-    {
-      "id": "APPROVE-WIN-CC",
-      "platform": "Windows (WSL)",
-      "cli": "Claude Code"
-    },
-    {
-      "id": "APPROVE-WIN-CX",
-      "platform": "Windows (WSL)",
-      "cli": "Codex"
-    },
-    {
-      "id": "REPLY-WIN-CC",
-      "platform": "Windows (WSL)",
-      "cli": "Claude Code"
-    },
-    {
-      "id": "REPLY-WIN-CX",
-      "platform": "Windows (WSL)",
-      "cli": "Codex"
-    },
-    {
-      "id": "ALERT-WIN-CC",
-      "platform": "Windows (WSL)",
-      "cli": "Claude Code",
-      "smoke": true
-    },
-    {
-      "id": "ALERT-WIN-CX",
-      "platform": "Windows (WSL)",
-      "cli": "Codex",
-      "smoke": true
-    },
-    {
-      "id": "DND-WIN-CC",
-      "platform": "Windows (WSL)",
-      "cli": "Claude Code"
-    },
-    {
-      "id": "DND-WIN-CX",
-      "platform": "Windows (WSL)",
-      "cli": "Codex"
-    },
-    {
-      "id": "RECONNECT-WIN-CC",
-      "platform": "Windows (WSL)",
-      "cli": "Claude Code"
-    },
-    {
-      "id": "RECONNECT-WIN-CX",
-      "platform": "Windows (WSL)",
-      "cli": "Codex"
-    },
-    {
-      "id": "EXPIRY-WIN-CC",
-      "platform": "Windows (WSL)",
-      "cli": "Claude Code"
-    },
-    {
-      "id": "EXPIRY-WIN-CX",
-      "platform": "Windows (WSL)",
-      "cli": "Codex"
-    },
-    {
-      "id": "REVOKE-WIN-CC",
-      "platform": "Windows (WSL)",
-      "cli": "Claude Code"
-    },
-    {
-      "id": "REVOKE-WIN-CX",
-      "platform": "Windows (WSL)",
-      "cli": "Codex"
-    },
-    {
       "id": "INSTALL-MAC",
       "platform": "macOS",
       "cli": "—",
@@ -225,43 +143,6 @@
     {
       "id": "REC-MISMATCH-MAC",
       "platform": "macOS",
-      "cli": "—"
-    },
-    {
-      "id": "INSTALL-WIN",
-      "platform": "Windows (WSL)",
-      "cli": "—",
-      "smoke": true
-    },
-    {
-      "id": "PAIR-WIN",
-      "platform": "Windows (WSL)",
-      "cli": "—",
-      "smoke": true
-    },
-    {
-      "id": "UPGRADE-WIN",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "UNINSTALL-WIN",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "REC-KILL-WIN",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "REC-OFFLINE-WIN",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "REC-MISMATCH-WIN",
-      "platform": "Windows (WSL)",
       "cli": "—"
     },
     {
@@ -332,46 +213,6 @@
     {
       "id": "ABOUT",
       "platform": "phone/glasses",
-      "cli": "—"
-    },
-    {
-      "id": "WINS-W1",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "WINS-W2",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "WINS-W3",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "WINS-W4",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "WINS-W5",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "WINS-W6",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "WINS-W7",
-      "platform": "Windows (WSL)",
-      "cli": "—"
-    },
-    {
-      "id": "WINS-W8",
-      "platform": "Windows (WSL)",
       "cli": "—"
     },
     {

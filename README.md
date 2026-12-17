@@ -6,7 +6,7 @@ Rokid-Coder puts your Claude Code and Codex sessions on your Rokid glasses. When
 
 - Rokid glasses with a display, and the Hi Rokid app that came with them.
 - An Android phone (Android 11 or later).
-- A Mac (macOS 15 or later (older versions are not tested)) or a Windows 11 PC (22H2 or later, with WSL 2, which the installer checks for you).
+- A Mac with macOS 15 or later (older versions are not tested). Windows is not part of version 1.0: it is planned for a later release.
 - Claude Code and/or Codex on that computer. If you do not have one yet, the computer setup offers to install it, and you can skip that.
 - Your phone and computer on the same Wi-Fi, or both on Tailscale.
 
@@ -19,16 +19,15 @@ Rokid-Coder puts your Claude Code and Codex sessions on your Rokid glasses. When
 
 ## Install in 4 steps
 
-1. **Download.** Open the [Releases page](https://github.com/debasishdebs/Rokid-Coder/releases) and download two files: the phone app (`rokid-coder-<version>.apk`) and the installer for your computer (a `.dmg` for a Mac, an `.exe` for Windows). Pick `arm64` for a Mac with Apple silicon and `x64` for an Intel Mac.
+1. **Download.** Open the [Releases page](https://github.com/debasishdebs/Rokid-Coder/releases) and download two files: the phone app (`rokid-coder-<version>.apk`) and the Mac installer (a `.dmg`). Pick `arm64` for a Mac with Apple silicon and `x64` for an Intel Mac.
 2. **Install the phone app.** Open the file on your phone. Android asks you once to allow installs from your browser or file manager. Then open Rokid Coder and follow its setup: it asks for a few permissions, links to your glasses through the Hi Rokid app, and installs the glasses app on your glasses for you. When it is done, open Rokid Coder on the glasses and switch it on in the accessibility list. It sets itself up, which takes one to two minutes.
 3. **Install the computer helper.** Run the installer you downloaded. It is not signed yet, so your computer warns you the first time.
-   - Mac: right-click the `.pkg` inside the disk image, choose Open, then Open again.
-   - Windows: click More info, then Run anyway.
+   - Right-click the `.pkg` inside the disk image, choose Open, then Open again.
 
    Setup then runs in a window. It also adds the Rokid plugin to each of Claude Code and Codex that it finds.
 4. **Pair.** In the phone app, go to Finish on your computer and tap Ready to pair. At the end of the computer setup, the computer shows a 6-digit code, and the phone app asks whether your computer shows the same one. If the codes match, type `y` on the computer and tap Codes match on the phone. Nothing pairs until you confirm on both.
 
-To put a session on the glasses, type `/rokid:on` inside Claude Code (`rokid:on` inside Codex). You can also start Claude Code with `rk claude` instead of `claude`. On Windows, use `/rokid:on` for now.
+To put a session on the glasses, type `/rokid:on` inside Claude Code (`rokid:on` inside Codex). You can also start Claude Code with `rk claude` instead of `claude`.
 
 ## What you can do from the glasses
 
@@ -60,7 +59,7 @@ Rokid-Coder has no cloud server and no account, and it collects nothing. Your ph
 
 What works, what is still being checked on real hardware, and what comes next is in the [roadmap](ROADMAP.md).
 
-Rokid-Coder is a release candidate for version 1.0, not a final release. Windows support is new and is still being tested. The installers are not signed yet, which is why your computer warns you. Rokid-Coder is not affiliated with Rokid, Anthropic or OpenAI. It is built on the open-source [Rokid Nexus](https://github.com/Anezium/Rokid-Nexus) by Anezium.
+Rokid-Coder is a release candidate for version 1.0, not a final release. Windows is not part of this release. The installers are not signed yet, which is why your computer warns you. Rokid-Coder is not affiliated with Rokid, Anthropic or OpenAI. It is built on the open-source [Rokid Nexus](https://github.com/Anezium/Rokid-Nexus) by Anezium.
 
 ## For developers
 
