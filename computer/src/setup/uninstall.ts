@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync, rmdirSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, rmSync, rmdirSync } from "node:fs";
 import path from "node:path";
 import { WRAPPER_NAMES } from "../wrappers";
 import { TOOLS, manifestPath, programDir, readManifest } from "./manifest";
@@ -26,15 +26,37 @@ function removeIfEmpty(dir: string): void {
 const OWNED_DIR_NAMES = new Set([".nexus-agentd", ".rokid-coder"]);
 
 /** What Rokid Coder creates inside a state directory it was pointed at; only these go from any other directory. */
-const OWNED_ENTRIES = ["tls", "config.json", "settings.json", "channel", "logs", "backups", "agentd.log"];
+const OWNED_ENTRIES = ["phone-pins.json", "phone-pins-provisional.json", "agentd.log", "agentd.log.old"];
 
 /**
  * Why `dir` must not be deleted by a purge, or undefined when it may be: the home directory, anything
  * above it, a filesystem root, or a path so shallow it cannot be a state directory of ours.
  */
+/** The path as the file system names it (symlinks resolved) and, on the platforms that ignore case, lower-cased. */
+function canonical(target: string): string {
+  const rest: string[] = [];
+  let probe = path.resolve(target);
+  // A path that does not exist yet is its deepest existing ancestor, resolved, plus the rest.
+  for (;;) {
+    try {
+      probe = path.join(realpathSync.native(probe), ...rest);
+      break;
+    } catch {
+      const parent = path.dirname(probe);
+      if (parent === probe) {
+        probe = path.join(probe, ...rest);
+        break;
+      }
+      rest.unshift(path.basename(probe));
+      probe = parent;
+    }
+  }
+  return process.platform === "darwin" || process.platform === "win32" ? probe.toLowerCase() : probe;
+}
+
 export function purgeRefusal(dir: string, home: string): string | undefined {
-  const absolute = path.resolve(dir);
-  const homeAbsolute = path.resolve(home);
+  const absolute = canonical(dir);
+  const homeAbsolute = canonical(home);
   if (absolute === path.parse(absolute).root) return "is a filesystem root";
   if (absolute === homeAbsolute) return "is your home directory";
   const up = path.relative(absolute, homeAbsolute);
@@ -114,11 +136,11 @@ export async function uninstall(ctx: SetupContext, options: { purge: boolean; ye
         rmSync(dir, { recursive: true, force: true });
         continue;
       }
-      // A directory the config or the environment pointed at, not one named for Rokid Coder: only the entries
-      // Rokid Coder creates go, and the directory stays if anything else is in it.
+      // A directory the config or the environment pointed at, not one named for Rokid Coder: only the files with
+      // names of ours go (generic names such as tls or logs are never guessed at), and the directory stays.
       for (const name of OWNED_ENTRIES) rmSync(path.join(dir, name), { recursive: true, force: true });
       removeIfEmpty(dir);
-      if (existsSync(dir)) ctx.io.write(`Left ${dir}: it also holds files that are not Rokid Coder's.\n`);
+      if (existsSync(dir)) ctx.io.write(`Left ${dir}: it also holds files that are not Rokid Coder's, or that Rokid Coder cannot tell from yours.\n`);
     }
     rmSync(path.join(programDir(ctx.home), "setup-journal.json"), { force: true });
     removeIfEmpty(programDir(ctx.home));
