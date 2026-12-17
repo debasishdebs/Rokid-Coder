@@ -167,6 +167,17 @@ test("the_paste_text_is_sanitised_like_every_other_text", async () => {
   assert.deepEqual(t.pty.writes, [PASTE("go[201~now")]);
 });
 
+test("text_that_becomes_a_command_once_sanitised_is_never_typed", async () => {
+  for (const text of ["\x01/clear", "\x1b!rm -rf x", "  /exit", "\u0085/model"]) {
+    const t = setup();
+    t.draw(repaint());
+    const box = t.run({ text });
+    await t.advance(150);
+    assert.deepEqual(box.result, { ok: false, error: "not_ready" }, JSON.stringify(text));
+    assert.deepEqual(t.pty.writes, [], `${JSON.stringify(text)} was typed`);
+  }
+});
+
 test("no_enter_and_ctrl_u_and_not_sent_when_the_paste_lands_in_a_dialog", async () => {
   const t = setup();
   const box = await t.toPasted();

@@ -8,7 +8,8 @@ export function pasteText(text: string): string {
  * shell line (`!rm ...`). A voice reply is words for Claude, never a command, so it is refused, not typed.
  */
 export function looksLikeCommand(text: string): boolean {
-  const first = text.trimStart()[0];
+  // What is typed is the sanitised text: a control character in front of a slash must not hide it.
+  const first = pasteText(text).trimStart()[0];
   return first === "/" || first === "!";
 }
 
