@@ -876,3 +876,16 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - The macOS builder can ad-hoc re-sign Mach-O files, and the installers are not notarized: both are documented
   ("The installers are not signed yet"), and SHA256SUMS is published.
 - Windows items (elevation boundary, preflight bypass, native upgrades, NAT mode, firewall rules) are out of scope for 1.0.
+
+**Second rehearsal review (rc.24 commit 2218e8b0), fixed:**
+- Purge removes only what is Rokid Coder's from a state directory it did not name itself (`.nexus-agentd` and `.rokid-coder` still go whole); the home directory and its ancestors are refused.
+- The snapshot check always points its config at the scratch copy, even when the snapshot has none.
+- A crash between the commit's manifest write and the closed journal is rolled back with the manifest (test seam: step 8.5).
+- The macOS installer fails closed when it cannot list the computer's users: pruning removes nothing and `uninstall.sh --system` refuses unless `--force`.
+- The unsigned-installer steps are right for macOS 15 (System Settings, Privacy & Security, Open Anyway) in the README, install guide, release notes, the disk image's README and the phone's hint.
+
+**Accepted, with the reason:**
+- Setup's retry menu sends the pairing confirmation itself: the phone still has to confirm, so no pairing completes without the human on the phone.
+- A recovery retried after a partial plugin-restore failure could restore state under a running previous daemon: it needs two failures in a row; the journal stays open and the next run says so.
+- A Codex rollback that cannot compare the restored hook bytes leaves a same-version forwarder: harmless, it is the same file.
+- Legacy `install-hooks` entries that survive a skipped migration can still run the old checkout's forwarder: only for a computer that ran 0.8.0's `install-hooks` and skipped the offered migration; setup says how to remove them.

@@ -348,3 +348,15 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - The glasses-app installer can still push if Cancel lands in the few milliseconds between its last check and the
   dispatch. It is vendored Nexus code, the push is the install the wearer already asked for, and the window is tiny.
 - CI parity covers the hubs only and standalone plugin failures are report-only: a tooling gap noted for 1.1.
+
+**Second rehearsal review (rc.24 commit 2218e8b0), fixed:**
+- A phone forgotten while its `thread_start` is being checked launches nothing (trust and socket re-checked before the launch).
+- A pin made durable by the phone's first valid hello after a lost `pair_committed` now marks its attempt committed, so a waiting terminal or setup step finishes.
+
+**Accepted, with the reason:**
+- The pairing status says "Paired" on the phone's Add a computer screen a moment before the phone writes the credentials: the screen follows the computer's confirmation, and a storage failure on the phone aborts the attempt and says so; the computer side now waits for the commit.
+- PhoneLink recovery can lose its inbound listener when reconciliation runs between the credentials and `pair_committed`; this is the secondary computer-dials-phone path, and re-pairing recovers it.
+- The Android SAS listener rejects a second peer at the consumed door before aborting the first attempt, and the dialer ignores binary frames: both fail closed.
+- Leaving the glasses step during APK preparation can still start an upload that the wearer then no longer wants; it is the install the wearer began, and uninstalling the glasses app is one tap.
+- Both glasses shells (upstream Nexus and Rokid Coder) share watchdog paths on the glasses: the product tells the wearer to stop the other app first (release notes, "If Rokid Nexus is installed").
+- CI does not assemble the two upstream shell APKs separately: noted for 1.1.
