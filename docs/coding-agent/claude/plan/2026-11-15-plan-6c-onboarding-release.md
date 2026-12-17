@@ -596,3 +596,13 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - Finishing onboarding after "Not now" on the glasses step opens the home screen with Glasses still open: this is the documented behaviour (the step is resumable from the app) and the pairing baseline is not needed after the computer is paired.
 - A closed outbound link can briefly stay listed as Connected in the Tailscale status when it closes between binding and its hello callback: the next status refresh corrects it; it affects only that label, never what is sent or trusted.
 - CI does not assemble the two upstream shell APKs separately (`assembleDebug`): the release job builds them and the signed-APK checks cover them; adding them to the unit-test workflow is on the 1.0.1 list.
+
+**Sixth rehearsal review (rc.28 commit f1baafea), fixed:** an approval decision after its deadline is refused even before the timer callback runs.
+
+**Accepted, with the reason:**
+- Alerts of sessions the wearer did not choose are acknowledged to agentd as shown without a card on the glasses: this is the owner-approved single-session design (the other sessions' requests stay pending and listed on the phone); agentd parks the alert so the chosen session's alerts are not held up behind it.
+- A glasses tap on a card whose draw the hub queued but later rejected: SENT is the hub's only answer, the code must have been on the card for 1.5 s, and the wearer compares it with the computer's before tapping; the Mac must also confirm.
+- A reply waiting in the first-in-first-out line is not cancelled by a laptop turn: the line is the owner-chosen behaviour (replies queue while Claude works and go in order); a reply already pasted is not typed over a laptop draft.
+- Skipping Nearby devices on Android 14+ can leave computer pairing without that permission and without an in-screen recovery: the setup says what to grant, and Settings, Permissions grants it; an in-screen request is on the 1.0.1 list.
+- The speech test's missing cancel and recognizer-error checks are done by hand in SPEECH and BOOT-VOICE (the rows say so).
+- CI does not assemble the upstream shell APKs separately: the release job builds the product APKs, which embed them.
