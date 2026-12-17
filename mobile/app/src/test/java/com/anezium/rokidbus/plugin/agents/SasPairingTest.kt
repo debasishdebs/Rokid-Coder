@@ -191,6 +191,19 @@ class SasPairingTest {
         card.card()
         assertTrue(card.confirm())
         assertEquals("sas_confirm", replacement.sent.last().getString("type"))
+
+        // A card whose delivery failed was never seen: a tap confirms nothing until a draw is delivered.
+        val unseenAttempts = openModel()
+        val unseen = Session(unseenAttempts)
+        unseen.toCode()
+        val unseenCard = card(unseenAttempts)
+        unseenCard.start()
+        unseenCard.card()
+        unseenCard.deliveryFailed()
+        assertFalse(unseenCard.confirm())
+        assertFalse(unseen.types().contains("sas_confirm"))
+        unseenCard.card()
+        assertTrue(unseenCard.confirm())
     }
 
     @Test
