@@ -40,7 +40,7 @@ function evaluate(xml, { os = "15.1", arm64 = true, installed, availableKilobyte
 
 test("distribution_declares_the_only_hard_prerequisites", () => {
   const xml = render();
-  assert.match(xml, /<allowed-os-versions>\s*<os-version min="13.0"\s*\/>\s*<\/allowed-os-versions>/);
+  assert.match(xml, /<allowed-os-versions>\s*<os-version min="15.0"\s*\/>\s*<\/allowed-os-versions>/);
   assert.match(xml, /<domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"\s*\/>/);
   assert.match(xml, /<pkg-ref id="io.github.debasishdebs.rokidcoder.computer.1.0.0" version="1.0.0"/);
   assert.doesNotMatch(xml, /ROKID_(VERSION|ARCH|MIN_OS)/, "every placeholder is filled");
@@ -48,11 +48,15 @@ test("distribution_declares_the_only_hard_prerequisites", () => {
 
 test("installation_check_blocks_old_macos_with_fix", () => {
   const xml = render();
-  const old = evaluate(xml, { os: "12.7.6" }).installation;
+  for (const os of ["12.7.6", "13.6.1", "14.7"]) {
+    const refused = evaluate(xml, { os }).installation;
+    assert.equal(refused.ok, false, os);
+  }
+  const old = evaluate(xml, { os: "14.7" }).installation;
   assert.equal(old.ok, false);
   assert.equal(old.result.type, "Fatal");
-  assert.equal(old.result.message, "Rokid Coder needs macOS 13 or later — update in System Settings > General > Software Update");
-  for (const os of ["13.0", "13.6.1", "14.7", "15.1", "26.0"]) {
+  assert.equal(old.result.message, "Rokid Coder needs macOS 15 or later — update in System Settings > General > Software Update");
+  for (const os of ["15.0", "15.1", "26.0"]) {
     assert.equal(evaluate(xml, { os }).installation.ok, true, os);
   }
   const gate = evaluate(render({ minOs: "99.0" }), { os: "15.1" }).installation;
