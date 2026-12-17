@@ -388,6 +388,8 @@ class AgentdClient(
                             action.machineName?.takeIf(String::isNotBlank) ?: config.name,
                             host,
                         )
+                        // A close that ran between the liveness check and the publication found nothing to remove.
+                        if (!isLive()) onSecureLinkClosed(key)
                         dialOrder.worked(host)
                         deadlines.clear(DEADLINE_HELLO)
                         deadlines.arm(DEADLINE_SNAPSHOT, "Daemon snapshot timed out")
