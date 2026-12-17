@@ -75,6 +75,27 @@ test("state_check_is_non_destructive", async (t) => {
   assert.deepEqual({ live: world.stateBytes(), snapshot: treeBytes(dir) }, before, "the v3 pins migrate in a copy only");
 });
 
+test("restore_puts_back_the_bytes_behind_a_symlinked_state_folder", async (t) => {
+  const world = makeWorld(t);
+  await world.seed08();
+  const locations = stateLocations(world.home, world.env);
+  // The tls folder lives elsewhere and is linked into the state directory.
+  const tlsLink = path.join(locations.stateDir, "tls");
+  const elsewhere = path.join(world.home, "dotfiles-tls");
+  fs.cpSync(tlsLink, elsewhere, { recursive: true });
+  fs.rmSync(tlsLink, { recursive: true, force: true });
+  fs.symlinkSync(elsewhere, tlsLink);
+  const pins = path.join(elsewhere, "phone-pins.json");
+  const before = fs.readFileSync(pins);
+  const dir = newSnapshotDir(locations, "0.8.0", NOW);
+  writeSnapshot(locations, dir, "0.8.0", NOW);
+  // The new daemon migrates the pins in place, through the link.
+  fs.writeFileSync(pins, "migrated to the new format");
+  restoreSnapshot(locations, dir, NOW);
+  assert.ok(fs.lstatSync(tlsLink).isSymbolicLink(), "the link is back");
+  assert.deepEqual(fs.readFileSync(pins), before, "the bytes behind it are the 0.8.0 ones again");
+});
+
 test("state_check_never_writes_through_a_symlink_in_the_snapshot", async (t) => {
   const world = makeWorld(t);
   await world.seed08();
