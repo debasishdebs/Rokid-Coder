@@ -798,6 +798,8 @@ test("hello rejection prints actionable guidance once and backs off for 60 secon
     // Peer text is not logged (it could echo a secret just sent to it): only its size is.
     assert.equal(unknownLog.meta.reason, undefined);
     assert.equal(unknownLog.meta.reasonLength, "future_reason".length);
+    // No log line of the rejection carries the peer's text.
+    assert.equal(JSON.stringify(logs.entries).includes("future_reason"), false, "peer text reached a log line");
 
     link.connectToPhone(announcement);
     await new Promise((resolve) => setTimeout(resolve, 30));

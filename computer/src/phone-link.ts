@@ -74,7 +74,7 @@ export interface PhoneLinkOptions {
   onDetailOpen?: (sessionId: string) => void;
   onApprovalDecision?: (requestId: string, decision: ApprovalDecision) => void;
   /** Types the wearer's text into the session's terminal; see terminal-input. */
-  onTerminalInput?: (sessionId: string, text: string) => Promise<TerminalInputOutcome>;
+  onTerminalInput?: (sessionId: string, text: string, stillAllowed: () => boolean) => Promise<TerminalInputOutcome>;
   onThreadStart?: (
     provider: AgentProvider,
     path: string,
@@ -1131,7 +1131,6 @@ export class PhoneLink {
           : "The phone refused this computer because it is not linked and the linking window is closed. On the phone, open Agents \u2192 Link a computer, then start the daemon again.";
       this.options.logger.warn("phone_link_rejected", {
         reason,
-        rawReason,
         target: this.connectedTo,
         message,
       });
@@ -1369,7 +1368,7 @@ export class PhoneLink {
     const sessionId = typeof rawSessionId === "string" ? rawSessionId : "";
     const outcome = this.options.onTerminalInput
       ? await this.options
-          .onTerminalInput(sessionId, typeof rawText === "string" ? rawText : "")
+          .onTerminalInput(sessionId, typeof rawText === "string" ? rawText : "", () => this.socket === socket && this.trustedConnected)
           .catch(() => ({ ok: false, error: "Could not send that" }) as TerminalInputOutcome)
       : { ok: false, error: "Typing from the glasses is not available" };
     this.options.logger.info("phone_link_session_input", {

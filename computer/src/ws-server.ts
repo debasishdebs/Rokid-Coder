@@ -108,7 +108,7 @@ export interface WsHubOptions {
   /** Called when a phone answers a held tool call over this transport. */
   onApprovalDecision?: (requestId: string, decision: ApprovalDecision) => void;
   /** Types the wearer's text into the session's terminal; see terminal-input. */
-  onTerminalInput?: (sessionId: string, text: string) => Promise<TerminalInputOutcome>;
+  onTerminalInput?: (sessionId: string, text: string, stillAllowed: () => boolean) => Promise<TerminalInputOutcome>;
   /**
    * agentd's TLS identity. Required: the port speaks wss only, and a client
    * that opens with anything but a TLS handshake is dropped.
@@ -753,7 +753,10 @@ export class WsHub {
     const sessionId = typeof message.sessionId === "string" ? message.sessionId : "";
     const outcome = this.options.onTerminalInput
       ? await this.options
-          .onTerminalInput(sessionId, typeof message.text === "string" ? message.text : "")
+          .onTerminalInput(sessionId, typeof message.text === "string" ? message.text : "", () => {
+            const state = this.clients.get(socket);
+            return state !== undefined && state.authenticated && this.isTrusted(state);
+          })
           .catch(() => ({ ok: false, error: "Could not send that" }) as TerminalInputOutcome)
       : { ok: false, error: "Typing from the glasses is not available" };
     this.logger.info("ws_session_input", { sessionId: sessionId.slice(0, 16), ok: outcome.ok });
