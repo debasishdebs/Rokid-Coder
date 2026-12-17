@@ -589,3 +589,10 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - The denied-microphone notification opens the app, where Settings, Permissions grants it.
 - The release gate's rename handling and the digest in the docs scanner are covered by the evidence-commit procedure: the owner's evidence commit changes the checklist and review files only.
 - The device checklist's Mac install row says Open Anyway on macOS 15, and SPEECH and BOOT-VOICE add an intervening cancel and a denied-recognizer attempt by hand.
+
+**Fifth rehearsal review (rc.27 commit 54f2e6eb), fixed:** a glasses pairing code failed in delivery starts its 1.5 s wait again when it is drawn again; the test-results check fails a suite whose cases were all skipped.
+
+**Accepted, with the reason:**
+- Finishing onboarding after "Not now" on the glasses step opens the home screen with Glasses still open: this is the documented behaviour (the step is resumable from the app) and the pairing baseline is not needed after the computer is paired.
+- A closed outbound link can briefly stay listed as Connected in the Tailscale status when it closes between binding and its hello callback: the next status refresh corrects it; it affects only that label, never what is sent or trusted.
+- CI does not assemble the two upstream shell APKs separately (`assembleDebug`): the release job builds them and the signed-APK checks cover them; adding them to the unit-test workflow is on the 1.0.1 list.

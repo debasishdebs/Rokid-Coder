@@ -379,3 +379,9 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - The Android wss responder has no deadline of its own after it consumed the window; the computer's 2-minute window and the commit timeout end the attempt.
 - The SPP preservation gate lists the files it hashes; four unchanged upstream files are not in it. They match upstream at this commit.
 - `agentd pair` prints the certificate fingerprint, which is public and is not what pairs; the code compared on both screens is.
+
+**Fifth rehearsal review (rc.27 commit 54f2e6eb), fixed:** no log line of a rejection carries the peer's text; typed input (`session_input`) is checked for trust before every write on both transports; the channel push and a typed reply's Enter ask whether the phone is still trusted; Cancel on the Add a computer door, and a second peer at a spent window, abort the attempt in progress.
+
+**Corrected:** the release notes now say what the review showed to be true: Rokid Nexus and Rokid Coder share helper paths on the glasses, so one of the two is used on a pair of glasses at a time and the other's glasses app is uninstalled.
+
+**Accepted:** the PackageManager test of the product phone's generated components (T12) is covered by the manifest test and the signed-build identity checks; it is added to the 1.0.1 list.
