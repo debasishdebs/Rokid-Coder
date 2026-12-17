@@ -842,3 +842,37 @@ A task edits only its paths. A later wave may edit an earlier wave's paths.
 | **FR 13: Windows user binding** | The unelevated installer, with a machine-scope-only elevated helper and the session-user check. The per-generation `binding-<gen>.json` (SID, distro, Linux user/uid, absolute paths) is staged and then reused by the task, with `--exec` and no `~`. |
 | **FR 14: Windows networking** | The WSL version from the file version, the effective-mode verification, scoped host and Hyper-V rules, the NAT proxy via localhost forwarding (no refresh on a WSL IP change), the advertised endpoint, cleanup of recorded objects only, and gate W3–W5 in both directions. |
 | **FR 15: upgrade and uninstall** | T7p's quiesce-then-snapshot over an explicit STATE/PROGRAM/TRANSACTION inventory, the non-destructive check, the replace-and-verify-identity upgrade transaction (also between installer releases), the journaled rollback and the `rollback` command. Multi-user-safe pruning on macOS. The old autostart is retired on both OSes. The real 0.8.0 upgrade runs on CI. Windows uninstall removes the task, proxy, firewall and plugins and keeps state unless purged. |
+
+## Amendments after this plan (2026-12-17)
+
+**Scope.** Version 1.0 ships on **macOS and Android only** (owner decision, 2026-12-17). Windows (the WSL installer, its
+checks W1 to W9 and its 31 checklist rows) moves to 1.0.2 and is not built, required or published by the 1.0 release
+(`release.yml`, `release-assets.txt`, `checklist-required.json`). Findings about the Windows installer are out of scope
+for an execution review of this plan against 1.0, and are tracked in the roadmap under 1.0.2. macOS 13 is no longer a
+supported minimum (macOS 15 or later is what is tested), so its VM gate rows left the checklist.
+
+**After this plan.** The code gained features this plan does not describe: the official reply channel and its
+first-in-first-out queue, sessions on the phone with the glasses choice, and the per-model context window. A review of
+this plan should flag them only where they weaken something the plan requires.
+
+The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/reviews/2026-12-17-safety-pass.md`.
+
+**Fixed since the rehearsal review of 2026-12-17:**
+- The setup snapshot check works on a copy it cannot write out of (a config symlinked from a dotfiles repo was rewritten
+  through the link).
+- The legacy LaunchAgent's undo is journaled before it is retired (`planLegacyRetirement`), so a crash while it is being
+  stopped or moved is recoverable.
+- The macOS installer's own unit suites (`npm run test:installers`) now run in CI on the macOS runner.
+- The packaging job mounts each shipped disk image and checks it holds exactly the package the install jobs test.
+- A purge never deletes the home directory, anything above it, or a filesystem root.
+
+**Accepted, with the reason:**
+- Recovery starts the previous agentd even when restoring wrappers, plugins or the autostart record failed. This is the
+  plan's recovery design (one service, last): the computer keeps a working daemon and the problems are reported with
+  "fix them, then run setup again". An explicit rollback to an earlier installer release can leave the newer daemon's
+  env file; it is rewritten by the next setup.
+- Uninstall leaves legacy `install-hooks` entries if the user skipped their migration, and older WSL bundle versions on
+  Windows. The hooks point at a forwarder that no longer exists once the old checkout is gone; Windows is out of scope.
+- The macOS builder can ad-hoc re-sign Mach-O files, and the installers are not notarized: both are documented
+  ("The installers are not signed yet"), and SHA256SUMS is published.
+- Windows items (elevation boundary, preflight bypass, native upgrades, NAT mode, firewall rules) are out of scope for 1.0.

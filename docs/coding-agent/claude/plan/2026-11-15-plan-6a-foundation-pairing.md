@@ -317,3 +317,34 @@ T3 and T12 don't share files: T3 owns `mobile/**` behaviour, and T12 owns identi
   - `glasses_app_application_id_is_ours_and_upstream_shell_unchanged`
 - [ ] **Step 2:** Implement, as recorded commits with PATCHES.md rows.
 - [ ] **Step 3:** Green, in the root build and the standalone `vendor/nexus` build, with the upstream shells passing. Commit `Inject app identity per shell, and add the Rokid Coder glasses app`.
+
+## Amendments after this plan (2026-12-17)
+
+**Scope.** Version 1.0 ships on **macOS and Android only** (owner decision, 2026-12-17). Windows (the WSL installer, its
+checks W1 to W9 and its 31 checklist rows) moves to 1.0.2 and is not built, required or published by the 1.0 release
+(`release.yml`, `release-assets.txt`, `checklist-required.json`). Findings about the Windows installer are out of scope
+for an execution review of this plan against 1.0, and are tracked in the roadmap under 1.0.2. macOS 13 is no longer a
+supported minimum (macOS 15 or later is what is tested), so its VM gate rows left the checklist.
+
+**After this plan.** The code gained features this plan does not describe: the official reply channel and its
+first-in-first-out queue, sessions on the phone with the glasses choice, and the per-model context window. A review of
+this plan should flag them only where they weaken something the plan requires.
+
+The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/reviews/2026-12-17-safety-pass.md`.
+
+**Fixed since the rehearsal review of 2026-12-17** (each with a test that fails on the old code, except where noted):
+- A second SAS peer cannot deadlock with the first attempt (the attempts model aborts the other attempt outside its lock).
+- The computer and setup report a pairing only after the phone commits (`committed` in the pair status).
+- `phones forget --all` also cancels a pairing in progress (daemon wiring, no unit test).
+
+**Accepted, with the reason:**
+- The legacy inbound enrollment (a saved token without a certificate pin pins the presented certificate on its first
+  connection) is a migration path for phones paired before pins existed. It needs the shared token to match, and a
+  fresh 1.0 install has no such pairing: 1.0 installs as a new app next to any earlier build and pairs again, with SAS
+  on every path. It is not reachable by an unpaired peer.
+- A phone's revocation handler on the inbound path closes the socket but leaves its pairing record and outbound slot, and
+  the inbound listener is off outside a pairing window when an outbound slot exists. Both affect only the secondary
+  computer-dials-phone path; forgetting the computer on the phone removes everything.
+- The glasses-app installer can still push if Cancel lands in the few milliseconds between its last check and the
+  dispatch. It is vendored Nexus code, the push is the install the wearer already asked for, and the window is tiny.
+- CI parity covers the hubs only and standalone plugin failures are report-only: a tooling gap noted for 1.1.
