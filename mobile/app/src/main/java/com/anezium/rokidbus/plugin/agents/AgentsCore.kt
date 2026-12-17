@@ -423,6 +423,8 @@ class AgentsCore(
     }
 
     override fun onSurfaceRejected(code: String) {
+        // The hub took a draw and then refused it: a pairing code on it was never seen, and a tap confirms nothing.
+        glassesPairing.deliveryFailed()
         onSurfaceRejected?.invoke(code)
     }
 
