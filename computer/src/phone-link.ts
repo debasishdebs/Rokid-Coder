@@ -65,6 +65,8 @@ const TRUST_CHECK_INTERVAL_MS = 1_000;
 const MAX_THREAD_PROMPT_BYTES = 16 * 1024;
 
 export interface PhoneLinkOptions {
+  /** The directory check of a thread_start; the real file system unless a test slows it. */
+  statDirectory?: typeof stat;
   config: AgentConfig;
   store: SessionStore;
   logger: Logger;
@@ -1310,7 +1312,7 @@ export class PhoneLink {
     } else if (typeof requestedPath !== "string") {
       result = { ok: false, error: "Path must be a local absolute path" };
     } else {
-      const pathError = await validateExistingDirectory(requestedPath, stat);
+      const pathError = await validateExistingDirectory(requestedPath, this.options.statDirectory ?? stat);
       if (pathError) {
         result = { ok: false, error: pathError };
       } else if (typeof rawPrompt !== "string") {
@@ -1322,6 +1324,9 @@ export class PhoneLink {
         result = { ok: false, error: "Prompt is too long" };
       } else if (provider === "claude" && !prompt) {
         result = { ok: false, error: "Prompt is required for Claude" };
+      } else if (!this.trustedConnected || this.socket !== socket) {
+        // The phone was forgotten, or its link went, while the directory was being checked: it starts nothing.
+        result = { ok: false, error: "Phone link closed" };
       } else {
         result = await this.invokeThreadStart(provider, requestedPath, prompt);
       }

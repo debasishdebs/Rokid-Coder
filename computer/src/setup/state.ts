@@ -256,12 +256,14 @@ export async function checkSnapshot(snapshotDir: string): Promise<CheckResult> {
     }
     step = "the agentd config";
     const configFile = path.join(nexus, "config.json");
-    if (existsSync(configFile)) {
-      const record = JSON.parse(readFileSync(configFile, "utf8")) as Record<string, unknown>;
-      const rokidCoder = record.rokidCoder && typeof record.rokidCoder === "object" ? record.rokidCoder : {};
-      record.rokidCoder = { ...rokidCoder, stateDir: state };
-      writeFileSync(configFile, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
-    }
+    // Written even when the snapshot has no config (or its link dangled): without one, ensureConfig would pick the
+    // default state directory, which is the live one, and generate its TLS files there.
+    const record = existsSync(configFile)
+      ? (JSON.parse(readFileSync(configFile, "utf8")) as Record<string, unknown>)
+      : {};
+    const rokidCoder = record.rokidCoder && typeof record.rokidCoder === "object" ? record.rokidCoder : {};
+    record.rokidCoder = { ...rokidCoder, stateDir: state };
+    writeFileSync(configFile, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
     const config = ensureConfig(nexus);
     const tlsDir = path.join(config.rokidCoder.stateDir, "tls");
     step = "the phone pins";

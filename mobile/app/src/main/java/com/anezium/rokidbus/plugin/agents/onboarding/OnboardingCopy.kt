@@ -89,8 +89,9 @@ internal object OnboardingCopy {
     const val FINISH = "Finish"
 
     fun installerHint(os: ComputerOs): List<String> = when (os) {
-        ComputerOs.MAC_OS -> listOf("right-click → Open")
-        ComputerOs.WINDOWS -> listOf("More info → Run anyway", "Windows needs WSL 2 — the installer checks it for you")
+        ComputerOs.MAC_OS -> listOf("System Settings → Privacy & Security → Open Anyway")
+        // Windows is not part of 1.0: there is no installer for it in the release.
+        ComputerOs.WINDOWS -> listOf("Windows is not supported in Rokid Coder 1.0 yet: use a Mac for now")
     }
 
     /** What the download screen says for the tools the user has. */

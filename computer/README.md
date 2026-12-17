@@ -16,7 +16,7 @@ Nothing else is needed. The installer carries its own Node runtime, so it does n
 ## Install on macOS
 
 1. Download `rokid-coder-1.0.0-macos-arm64.dmg` (Apple silicon) or `rokid-coder-1.0.0-macos-x64.dmg` (Intel) and open it. The `.pkg` inside is the same installer.
-2. The installer is not signed by Apple yet, so macOS stops the first launch. **Right-click the `.pkg` and choose Open, then Open again.** You only do this once.
+2. The installer is not signed by Apple yet, so macOS stops the first launch. **Open System Settings, Privacy & Security, scroll to Security, click Open Anyway next to the Rokid Coder message, and confirm with your password.** You only do this once. (Since macOS 15 the old right-click, Open shortcut no longer works.)
 3. Follow the installer. Before it installs anything it checks your macOS version, that the package matches your Mac's architecture, that no newer Rokid Coder is already installed and that 300 MB is free, and it says how to fix what fails.
 4. When it finishes, a Terminal window opens and runs Rokid Coder setup as you. If it did not open (for example after `sudo installer`, or when you were not the logged-in user), double-click **Rokid Coder Setup** on the disk image, or run the `rokid-setup install` command the installer printed. If macOS refuses **Rokid Coder Setup**, right-click it and choose Open, then Open again.
 5. Setup walks through the CLI step and pairing, below.

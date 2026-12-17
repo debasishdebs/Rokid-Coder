@@ -61,6 +61,25 @@ test("prune_never_touches_what_is_not_a_version_dir", { skip }, (t) => {
   assert.ok(fs.existsSync(path.join(mac.installRoot, "notes.txt")));
 });
 
+test("a_failed_user_lookup_prunes_nothing_and_refuses_the_system_uninstall", { skip }, (t) => {
+  const { mac, dirs } = crowdedMac(t);
+  mac.console("loginwindow", 0);
+  mac.receipts(["com.apple.pkg.CLTools_Executables", ...["-1", "0", "1", "2", "4", "5", "6"].map((n) => `${ID}.${v(n)}`)]);
+  fs.writeFileSync(path.join(mac.data, "dscl-fail"), "");
+
+  // The directory service cannot be asked: nothing may be treated as unused.
+  const pruned = mac.run(path.join(mac.scripts(v(6)), "postinstall"));
+  assert.equal(pruned.status, 0, pruned.output);
+  for (const n of ["-1", "0", "1", "2", "4", "5", "6"]) assert.ok(fs.existsSync(dirs[n]), `${v(n)} is kept`);
+  assert.match(pruned.output, /Could not list the users/);
+
+  mac.whoami("root", 0);
+  const refused = mac.run(UNINSTALL, ["--system"], { extraEnv: { SUDO_USER: "alice" } });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.output, /Could not list the users/);
+  assert.ok(fs.existsSync(mac.installRoot), "nothing was removed");
+});
+
 test("uninstall_system_refuses_while_other_users_installed", { skip }, (t) => {
   const { mac } = crowdedMac(t);
   mac.whoami("root", 0);

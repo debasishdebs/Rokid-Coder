@@ -554,3 +554,16 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
   the microphone-type assertions are covered by the hardware rows SPEECH and BOOT-VOICE.
 - The gate accepts any ancestor rc for non-smoke rows by design ("a row carried from an earlier rc of the same line
   stands"); the smoke rows ALERT, INSTALL and PAIR must be tested on the final rc, and the checklist is bound to its bytes.
+
+**Second rehearsal review (rc.24 commit 2218e8b0), fixed:**
+- The unsigned-installer hint is right for macOS 15, and the phone's Windows tab says Windows is not in 1.0 instead of pointing at an installer that is not released.
+- Retry on the glasses step asks for the service to start again, not only waits.
+- A pin recovered by hello finishes the terminal's wait (see 6a).
+
+**Decided, for the owner to confirm:**
+- A new pairing is confirmed by an explicit tap on the phone **or on the glasses' pairing card**, never by a frame and never by the computer alone. The glasses card shows the same code as the computer and the phone, and the tap is the human comparing them; the phone's attempt model is the one object both screens answer. (The plan's T5 wording says the phone.)
+
+**Accepted, with the reason:**
+- A failed Screen reply whose prompt cannot be read back drops the keystrokes the launcher held during it rather than typing them into a screen that may be showing a dialog; the user retypes.
+- The persisted pairing window can be reused by a restarted service before onboarding clears it, and a disconnect between the two confirmations and the credentials leaves onboarding on "finishing the secure link" with no retry; the window is two minutes and Cancel restarts the step.
+- Upstream sync (development tooling, not shipped) can force-push a same-day sync branch before its suites finish; the captured release-run fixture is synthetic: noted for 1.1.

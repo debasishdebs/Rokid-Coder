@@ -372,6 +372,13 @@ export async function recover(ctx: SetupContext, journal: Journal): Promise<bool
     ctx.io.write(`The rollback to ${plan.label} did not finish. Fix the problems above, then run setup again to finish it.\n`);
     return false;
   }
+  // The commit writes the new manifest before it closes the journal: a crash between the two leaves a manifest
+  // that names the daemon this rollback just removed.
+  const written = readManifest(ctx.home);
+  if (written && written.version === journal.newManifest.version) {
+    if (journal.previousManifest) writeManifest(ctx.home, journal.previousManifest);
+    else rmSync(manifestPath(ctx.home), { force: true });
+  }
   writeJournal(ctx.home, { ...journal, open: false });
   ctx.io.write(`Rolled back to ${plan.label}\n`);
   return true;
@@ -635,6 +642,8 @@ export async function install(ctx: SetupContext, options: InstallOptions): Promi
     if (snapshot) previous.snapshot = snapshot;
   }
   writeManifest(ctx.home, { ...newManifest, ...(previous ? { previous } : {}) });
+  // Between the manifest and the closed journal: recovery must put the manifest back with the rest.
+  inject(ctx, 8.5);
   writeJournal(ctx.home, { ...journal, open: false });
   pruneSnapshots(locations, snapshot ? [snapshot] : []);
 
