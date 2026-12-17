@@ -94,6 +94,25 @@ test("state_check_never_writes_through_a_symlink_in_the_snapshot", async (t) => 
   assert.deepEqual(fs.readFileSync(real), before, "the real config behind the link is untouched");
 });
 
+test("state_check_without_a_config_in_the_snapshot_never_touches_the_live_state_directory", async (t) => {
+  const world = makeWorld(t);
+  await world.seed08();
+  const locations = stateLocations(world.home, world.env);
+  const dir = newSnapshotDir(locations, "0.8.0", NOW);
+  writeSnapshot(locations, dir, "0.8.0", NOW);
+  // A config that was a dangling link: nothing of it reaches the copy.
+  fs.rmSync(path.join(dir, "files", "nexus", "config.json"), { force: true });
+  const liveHome = fs.mkdtempSync(path.join(world.root, "live-home-"));
+  const savedHome = process.env.HOME;
+  process.env.HOME = liveHome; // where an unpointed ensureConfig would put its state
+  try {
+    await checkSnapshot(dir);
+  } finally {
+    process.env.HOME = savedHome;
+  }
+  assert.deepEqual(fs.readdirSync(liveHome), [], "the check wrote nothing into the live home");
+});
+
 test("restore_with_default_overlapping_layout_keeps_program_and_transaction_paths", async (t) => {
   const world = makeWorld(t);
   await world.seed08();
