@@ -726,13 +726,12 @@ export class Typist {
       if (now - active.seenAt >= BG_STABLE_MS) {
         active.seenAt = undefined;
         active.look = seen;
-        if (active.cmd.bgReply) {
+        // Every reply asks agentd again right before its Enter: an approval, a question or a dialog it knows of
+        // may have opened since the paste, and the screen alone can be a redraw behind.
+        if (this.bgStillShows(active)) {
           active.phase = "bg_ask_enter";
           active.deadline = now + BG_VERDICT_MS;
           this.options.bg?.askWrite(active.cmd.cmdId, "enter");
-        } else if (this.bgStillShows(active)) {
-          this.check("post", active, "ok", seen);
-          this.bgEnter(active);
         } else {
           this.check("post", active, "refused", seen);
           this.bgAbort(active, "not_sent");

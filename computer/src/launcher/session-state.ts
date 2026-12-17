@@ -985,6 +985,8 @@ interface Running {
   /** The screen reply ended OK: it stays queued. */
   queuedOk?: boolean;
   enterGranted?: boolean;
+  /** An approval, a question or a Stop hold opened while an ordinary reply was pasted: its Enter is refused. */
+  blocked?: boolean;
   /** The command was aborted here; no later write check of it is answered yes. */
   dead?: boolean;
   /** A background reply: called with the prompt of a UserPromptSubmit seen after its Enter was allowed. */
@@ -1311,6 +1313,8 @@ export class LauncherRouter {
       // A background reply that loses its evidence fails busy, as every revocation does.
       this.revokeBg(key);
       this.cancelUnwritten(key);
+      const typing = this.running.get(key);
+      if (typing && !typing.bg) typing.blocked = true;
       this.look(key, true);
     }
   }
@@ -1346,6 +1350,10 @@ export class LauncherRouter {
    */
   private writeCheck(key: SessionKey, cmdId: string, phase: WriteCheckPhase): boolean {
     const running = this.running.get(key);
+    if (running && !running.bg && running.cmdId === cmdId && !running.dead && phase === "enter") {
+      // An ordinary reply (an idle prompt) is asked about only at its Enter: nothing agentd knows of may be pending.
+      return !running.blocked && !this.interrupted(key, running.gen, this.epoch(key)) && !this.screenAsks(key) && !this.port.laptopDraft(key);
+    }
     if (!running?.bg || running.cmdId !== cmdId || running.dead || running.enterGranted) {
       return false;
     }

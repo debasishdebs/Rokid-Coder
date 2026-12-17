@@ -114,7 +114,7 @@ function setup({ gen = 1 } = {}) {
       binding,
       onWritten: (cmdId, at) => written.push({ cmdId, at }),
       // Text replies are pasted, looked for on the input line and only then entered.
-      bg: { screen, fileStatus: () => session.status, askWrite: () => undefined },
+      bg: { screen, fileStatus: () => session.status, askWrite: (cmdId, phase) => { if (phase === "enter") queueMicrotask(() => typist.verdict(cmdId, phase, true)); } },
     },
   );
   // The prompt is up, empty, as Claude draws it.

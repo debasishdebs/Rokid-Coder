@@ -87,7 +87,7 @@ function repaint({ above = ["● Done with the review.", "", "✻ Working…"], 
   return `\x1b[2J\x1b[H${[...above, RULE, `> ${input}`, RULE, ...footer].join("\r\n")}`;
 }
 
-function setup({ file = "busy" } = {}) {
+function setup({ file = "busy", refuseEnter = false } = {}) {
   const pty = new FakePty();
   const clock = new FakeClock();
   const session = { status: file, statusUpdatedAt: clock.now() - 10_000 };
@@ -106,7 +106,13 @@ function setup({ file = "busy" } = {}) {
     bg: {
       screen,
       fileStatus: () => session.status,
-      askWrite: (cmdId, phase) => asked.push({ cmdId, phase }),
+      askWrite: (cmdId, phase) => {
+        asked.push({ cmdId, phase });
+        // An ordinary reply (an idle prompt) is asked only at its Enter, and the harness agrees unless a test says no.
+        if (phase === "enter" && file === "idle" && !refuseEnter) {
+          queueMicrotask(() => typist.verdict(cmdId, "enter", true));
+        }
+      },
     },
   });
   const t = { pty, clock, input, session, binding, screen, asked, written, typist, checks, shapes };
@@ -464,18 +470,34 @@ test("the_keyboard_is_not_frozen_after_the_enter_though_the_file_stays_busy", as
   assert.equal(t.pty.writes.at(-1), "a", "the held key was replayed after the Enter");
 });
 
-test("an_idle_reply_takes_the_same_two_phases_without_asking_agentd", async () => {
+test("an_idle_reply_asks_agentd_only_before_its_enter", async () => {
   const t = setup({ file: "idle" });
   t.session.statusUpdatedAt = t.clock.now() - 10_000;
   t.draw(repaint({ input: "\x1b[2mrun the suite\x1b[22m" }));
   const box = track(t.typist.run({ cmdId: "c2", gen: 1, command: "text", text: "plain" }));
   await t.advance(200);
   assert.deepEqual(t.pty.writes, [PASTE("plain")], "the paste, and no Enter yet");
-  assert.deepEqual(t.asked, [], "an idle reply needs no word from agentd");
+  assert.deepEqual(t.asked, [], "agentd is not asked before the paste");
   t.draw(repaint({ input: "plain" }));
   await t.advance(200);
+  assert.deepEqual(t.asked, [{ cmdId: "c2", phase: "enter" }], "an idle reply asks agentd right before its Enter");
   assert.deepEqual(t.pty.writes, [PASTE("plain"), "\r"]);
   assert.deepEqual(box.result, { ok: true });
+});
+
+test("an_idle_reply_is_not_entered_when_agentd_says_something_is_pending", async () => {
+  const t = setup({ file: "idle", refuseEnter: true });
+  t.session.statusUpdatedAt = t.clock.now() - 10_000;
+  t.draw(repaint());
+  const box = track(t.typist.run({ cmdId: "c2", gen: 1, command: "text", text: "plain" }));
+  await t.advance(200);
+  t.draw(repaint({ input: "plain" }));
+  await t.advance(200);
+  assert.deepEqual(t.asked, [{ cmdId: "c2", phase: "enter" }]);
+  t.typist.verdict("c2", "enter", false);
+  await t.advance(400);
+  assert.ok(!t.pty.writes.includes("\r"), "no Enter went to Claude");
+  assert.deepEqual(box.result, { ok: false, error: "not_sent" });
 });
 
 test("an_idle_reply_with_the_wearers_text_appearing_during_the_paste_window_is_cleared_and_not_sent", async () => {
