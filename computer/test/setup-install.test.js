@@ -322,6 +322,24 @@ test("rerun_after_crash_completes_open_journal_undo", async (t) => {
   assert.equal(world.journal().open, false);
 });
 
+test("a_crash_while_retiring_the_old_autostart_leaves_a_record_recovery_can_use", async (t) => {
+  const { world, before, legacy } = await on080(t);
+  const bundle = world.bundle("1.0.0-test.1");
+  // Step 3.5 is the moment between "the undo is journaled" and "the old job is retired".
+  const crashed = world.install(bundle, CONSENT, { extraEnv: { ROKID_SETUP_CRASH_AT: "3.5" } });
+  assert.equal(crashed.status, 70);
+  const journal = world.journal();
+  assert.equal(journal.open, true);
+  assert.equal(journal.steps[3].retiredLegacy.label, "com.anezium.nexus-agentd", "the record exists before the retirement ran");
+  assert.ok(fs.existsSync(legacy.plist), "nothing was retired yet");
+
+  const rerun = world.install(bundle, CONSENT);
+  assert.equal(rerun.status, 0, rerun.output);
+  assert.match(rerun.stdout, /An earlier setup did not finish\. Undoing it first\./);
+  assert.deepEqual(world.stateBytes(), before);
+  assert.equal(world.journal().open, false);
+});
+
 test("fresh_install_cli_installed_outside_path_reaches_daemon_env", async (t) => {
   const world = makeWorld(t);
   const vendor = world.cli("claude", { dir: path.join(world.root, "vendor") });

@@ -10,6 +10,8 @@ export interface PairStatus {
   state: AttemptState;
   code?: string;
   reason?: AbortReason;
+  /** Only while PINNED: false until the phone says it stored the credentials (`pair_committed`). */
+  committed?: boolean;
 }
 
 export interface SessionTransport {
@@ -119,6 +121,7 @@ export class PairingCoordinator {
         state: this.current.state,
         ...(this.current.code ? { code: this.current.code } : {}),
         ...(this.current.abortReason ? { reason: this.current.abortReason } : {}),
+        ...(this.current.state === "PINNED" ? { committed: this.current.durable } : {}),
       };
     }
     const waiting = this.waitingAttempt();

@@ -214,6 +214,18 @@ export class FakePlatform implements PlatformHooks {
     };
   }
 
+  planLegacyRetirement(found: LegacyAutostart): RetiredRecord {
+    return {
+      kind: found.kind,
+      label: found.label,
+      originalPath: found.definitionPath,
+      retiredPath: path.join(this.home, ".rokid-coder", "backups", "retired-legacy", path.basename(found.definitionPath)),
+      wasLoaded: found.loaded,
+      ...(found.executable ? { executable: found.executable } : {}),
+      ...(found.version ? { version: found.version } : {}),
+    };
+  }
+
   async retireLegacyAutostart(found: LegacyAutostart): Promise<RetiredRecord> {
     this.record("retireLegacyAutostart", { label: found.label });
     await this.stopDaemons((daemon) => daemon.role === "legacy");
@@ -234,8 +246,14 @@ export class FakePlatform implements PlatformHooks {
 
   async restoreLegacyAutostart(record: RetiredRecord): Promise<void> {
     this.record("restoreLegacyAutostart", { label: record.label });
-    mkdirSync(path.dirname(record.originalPath), { recursive: true });
-    renameSync(record.retiredPath, record.originalPath);
+    // As the real platforms do: a definition that was never moved (the retirement was journaled and interrupted
+    // before it ran) is already where it belongs.
+    if (existsSync(record.retiredPath)) {
+      mkdirSync(path.dirname(record.originalPath), { recursive: true });
+      renameSync(record.retiredPath, record.originalPath);
+    } else if (!existsSync(record.originalPath)) {
+      throw new Error(`the retired ${record.label} definition is gone (${record.retiredPath})`);
+    }
   }
 
   async startLegacyAutostart(record: RetiredRecord): Promise<void> {

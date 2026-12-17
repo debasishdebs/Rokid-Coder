@@ -39,6 +39,26 @@ function terminal() {
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
+test("a_provisional_pin_is_not_reported_as_paired_until_the_phone_commits", async () => {
+  const t = terminal();
+  const done = pairStep(async () => 1, t.io, t.watch);
+  await tick();
+  t.status({ attempt: "a1", state: "AWAITING_CONFIRM", code: "123456" });
+  await tick();
+  t.type("y");
+  await tick();
+  t.status({ attempt: "a1", state: "PINNED", committed: false });
+  await tick();
+  assert.doesNotMatch(t.text(), /Paired with/i);
+  // The phone could not store the credentials: that is a failure, never a pairing.
+  t.status({ attempt: "a1", state: "ABORTED", reason: "storage" });
+  await tick();
+  assert.doesNotMatch(t.text(), /Paired with/i);
+  assert.match(t.text(), /Not paired yet\./);
+  t.type("l");
+  assert.equal(await done, "later");
+});
+
 test("a_code_that_appears_at_the_prompt_is_shown_and_asked_there", async () => {
   const t = terminal();
   const done = pairStep(async () => 1, t.io, t.watch);

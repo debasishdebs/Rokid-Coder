@@ -268,23 +268,27 @@ export class DarwinPlatform implements PlatformHooks {
     };
   }
 
-  async retireLegacyAutostart(found: LegacyAutostart): Promise<RetiredRecord> {
-    await this.bootout(found.label);
-    mkdirSync(this.retiredDir(), { recursive: true, mode: 0o700 });
-    const retiredPath = path.join(this.retiredDir(), path.basename(found.definitionPath));
-    renameSync(found.definitionPath, retiredPath);
-    // The record is returned even if a straggler still holds a port: setup's own wait then fails
-    // with the record journaled, so recovery can put this plist back.
-    await this.portsFree(this.ports());
+  planLegacyRetirement(found: LegacyAutostart): RetiredRecord {
     return {
       kind: "launchd",
       label: found.label,
       originalPath: found.definitionPath,
-      retiredPath,
+      retiredPath: path.join(this.retiredDir(), path.basename(found.definitionPath)),
       wasLoaded: found.loaded,
       ...(found.executable ? { executable: found.executable } : {}),
       ...(found.version ? { version: found.version } : {}),
     };
+  }
+
+  async retireLegacyAutostart(found: LegacyAutostart): Promise<RetiredRecord> {
+    const record = this.planLegacyRetirement(found);
+    await this.bootout(found.label);
+    mkdirSync(this.retiredDir(), { recursive: true, mode: 0o700 });
+    renameSync(found.definitionPath, record.retiredPath);
+    // The record is returned even if a straggler still holds a port: setup's own wait then fails
+    // with the record journaled, so recovery can put this plist back.
+    await this.portsFree(this.ports());
+    return record;
   }
 
   async restoreLegacyAutostart(record: RetiredRecord): Promise<void> {

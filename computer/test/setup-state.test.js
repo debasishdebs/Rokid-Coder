@@ -75,6 +75,25 @@ test("state_check_is_non_destructive", async (t) => {
   assert.deepEqual({ live: world.stateBytes(), snapshot: treeBytes(dir) }, before, "the v3 pins migrate in a copy only");
 });
 
+test("state_check_never_writes_through_a_symlink_in_the_snapshot", async (t) => {
+  const world = makeWorld(t);
+  await world.seed08();
+  const locations = stateLocations(world.home, world.env);
+  const dir = newSnapshotDir(locations, "0.8.0", NOW);
+  writeSnapshot(locations, dir, "0.8.0", NOW);
+  // A config kept in a dotfiles repo and linked into place: the check re-points its state directory into the
+  // scratch copy, which must never be the real file.
+  const inSnapshot = path.join(dir, "files", "nexus", "config.json");
+  const real = path.join(world.home, "dotfiles-config.json");
+  fs.copyFileSync(inSnapshot, real);
+  fs.rmSync(inSnapshot);
+  fs.symlinkSync(real, inSnapshot);
+  const before = fs.readFileSync(real);
+  const result = await checkSnapshot(dir);
+  assert.equal(result.ok, true);
+  assert.deepEqual(fs.readFileSync(real), before, "the real config behind the link is untouched");
+});
+
 test("restore_with_default_overlapping_layout_keeps_program_and_transaction_paths", async (t) => {
   const world = makeWorld(t);
   await world.seed08();

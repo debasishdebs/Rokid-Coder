@@ -514,6 +514,14 @@ export async function install(ctx: SetupContext, options: InstallOptions): Promi
       await ctx.platform.stopCurrent(current);
     }
     if (legacy.autostart && retire) {
+      // The record is journaled before the retirement runs: a crash anywhere inside it (after the job is
+      // stopped, after the definition moved) must still leave recovery what it needs to put the old one back.
+      const planned = ctx.platform.planLegacyRetirement?.(legacy.autostart);
+      if (planned) {
+        journal.steps[3].retiredLegacy = planned;
+        record();
+      }
+      inject(ctx, 3.5);
       journal.steps[3].retiredLegacy = await ctx.platform.retireLegacyAutostart(legacy.autostart);
       record();
     }

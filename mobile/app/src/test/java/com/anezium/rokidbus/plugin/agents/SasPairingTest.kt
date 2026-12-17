@@ -273,6 +273,33 @@ class SasPairingTest {
     }
 
     @Test
+    fun a_second_peer_cannot_deadlock_with_the_first_attempts_own_update() {
+        // The first attempt holds its own lock while it publishes to the model; a second commitment asks the model to
+        // abort it. Neither may wait for the other for good.
+        val attempts = openModel()
+        val first = Session(attempts)
+        first.toCode()
+        val holding = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2) { task -> Thread(task).apply { isDaemon = true } }
+        try {
+            val updating = pool.submit {
+                synchronized(first.responder) {
+                    holding.countDown()
+                    Thread.sleep(300)
+                    first.responder.abort("test", tell = false)
+                }
+            }
+            holding.await()
+            val second = Session(attempts)
+            val committing = pool.submit { second.commit() }
+            updating.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            committing.get(5, java.util.concurrent.TimeUnit.SECONDS)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
     fun stale_attempt_ids_are_ignored() {
         val session = Session()
         session.toCode()

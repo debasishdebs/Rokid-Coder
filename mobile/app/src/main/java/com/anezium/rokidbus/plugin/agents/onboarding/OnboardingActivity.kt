@@ -155,12 +155,7 @@ class OnboardingActivity : ComponentActivity() {
 
     /** The next step after [done], or the first one still incomplete before it. */
     private fun next(done: OnboardingStep) {
-        val after = OnboardingStore.STEPS.dropWhile { it != done }.drop(1)
-        val target = when (done) {
-            OnboardingStep.FINISH_ON_COMPUTER, OnboardingStep.PAIRING, OnboardingStep.LAPTOP_DONE -> OnboardingStep.TEST_ALERT
-            else -> after.firstOrNull() ?: OnboardingStep.DONE
-        }
-        go(target)
+        go(store.stepAfter(done))
     }
 
     private fun enterGlasses() {

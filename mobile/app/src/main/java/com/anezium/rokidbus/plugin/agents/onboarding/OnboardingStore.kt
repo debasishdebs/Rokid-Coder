@@ -46,6 +46,16 @@ class OnboardingStore internal constructor(private val prefs: SharedPreferences)
     }
 
     /** The first step not yet complete, or DONE. */
+    /**
+     * The screen to show after [done]: the next step that is still incomplete, so a step finished earlier is not
+     * asked again (skipping the glasses and finishing them later must not send the wearer back through pairing and
+     * make an already paired computer part of a new baseline). The three computer screens lead to the test alert.
+     */
+    fun stepAfter(done: OnboardingStep): OnboardingStep = when (done) {
+        OnboardingStep.FINISH_ON_COMPUTER, OnboardingStep.PAIRING, OnboardingStep.LAPTOP_DONE -> OnboardingStep.TEST_ALERT
+        else -> STEPS.dropWhile { it != done }.drop(1).firstOrNull { !isComplete(it) } ?: OnboardingStep.DONE
+    }
+
     fun firstIncomplete(): OnboardingStep = STEPS.firstOrNull { !isComplete(it) } ?: OnboardingStep.DONE
 
     /**

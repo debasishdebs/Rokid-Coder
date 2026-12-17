@@ -75,7 +75,8 @@ async function promptWhileWatching(io: PairIo, watch: WatchPairing | undefined):
         push({ kind: "code", attempt, code: status.code });
       }
     } else if (status.state === "PINNED") {
-      push({ kind: "paired" });
+      // Provisional until the phone commits: a storage failure on the phone must not read as a pairing.
+      if (status.committed !== false) push({ kind: "paired" });
     } else if (status.state === "ABORTED") {
       if (attempt && live.delete(attempt)) {
         push({ kind: "aborted", reason: status.reason ?? "cancel" });

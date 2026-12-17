@@ -40,6 +40,12 @@ export interface PortOwner {
 export interface PlatformHooks {
   name: PlatformName;
   legacyAutostart(): Promise<LegacyAutostart | undefined>;
+  /**
+   * What [retireLegacyAutostart] will record, worked out without touching anything. Setup journals it before the
+   * retirement runs, so an interruption in the middle of it still leaves a record recovery can restore from.
+   * A platform whose record is only known after retiring does not implement it.
+   */
+  planLegacyRetirement?(found: LegacyAutostart): RetiredRecord;
   /** Stops and unregisters it, reversibly; resolves once its process has exited. */
   retireLegacyAutostart(found: LegacyAutostart): Promise<RetiredRecord>;
   /** Puts the definition back ONLY. It never starts it: recovery starts exactly one service, last [6b-R16]. */
