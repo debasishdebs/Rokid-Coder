@@ -8,5 +8,4 @@ rokid-coder-{version}.aab | payload | release.yml android / android-release
 rokid-coder-glasses-{version}.apk | payload | release.yml android / android-release
 rokid-coder-{version}-macos-arm64.dmg | payload | macos-installer.yml / macos-pkg-arm64
 rokid-coder-{version}-macos-x64.dmg | payload | macos-installer.yml / macos-pkg-x64
-rokid-coder-{version}-windows-x64.exe | payload | windows-installer.yml / windows-exe
 SHA256SUMS | generated | release.yml draft

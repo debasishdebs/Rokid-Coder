@@ -179,18 +179,8 @@ jobs:
       ref: ${{ needs.verify.outputs.commit }}
       version: ${{ needs.verify.outputs.version }}
 
-  # The macOS workflow's bundles.yml call already built this run's bundle-linux-x64; a second
-  # bundles.yml run would upload the same artifact names again.
-  windows:
-    needs: [verify, macos]
-    uses: ./.github/workflows/windows-installer.yml
-    with:
-      ref: ${{ needs.verify.outputs.commit }}
-      version: ${{ needs.verify.outputs.version }}
-      skip-bundles: true
-
   release-summary:
-    needs: [verify, suites, android, android-install, macos, windows]
+    needs: [verify, suites, android, android-install, macos]
     runs-on: ubuntu-latest
     steps:
       - name: Check every job succeeded, and record the provenance
@@ -203,7 +193,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/provenance"
           node -e '
             const needs = JSON.parse(process.env.RESULTS);
-            const required = ["verify", "suites", "android", "android-install", "macos", "windows"];
+            const required = ["verify", "suites", "android", "android-install", "macos"];
             const results = Object.fromEntries(required.map((name) => [name, needs[name]?.result ?? "missing"]));
             const failed = required.filter((name) => results[name] !== "success");
             if (failed.length) throw new Error(`not every job succeeded: ${failed.map((name) => `${name} ${results[name]}`).join(", ")}`);

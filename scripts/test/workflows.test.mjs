@@ -132,10 +132,10 @@ test("release.yml builds only from rc tags, and publish-release.yml is manual an
   const release = read("release.yml");
   assert.match(release, /^on:\n {2}push:\n {4}tags:\n {6}- "rokid-coder-v\*"\n/m);
   assert.doesNotMatch(release, /workflow_dispatch|pull_request|branches:/);
-  for (const job of ["verify", "suites", "android", "android-install", "macos", "windows", "release-summary", "draft"]) {
+  for (const job of ["verify", "suites", "android", "android-install", "macos", "release-summary", "draft"]) {
     assert.match(release, new RegExp(`^ {2}${job}:\\n`, "m"), job);
   }
-  assert.match(release, /needs: \[verify, suites, android, android-install, macos, windows\]/);
+  assert.match(release, /needs: \[verify, suites, android, android-install, macos\]/);
 
   const publish = read("publish-release.yml");
   assert.match(publish, /^on:\n {2}workflow_dispatch:\n/m);

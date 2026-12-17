@@ -80,17 +80,17 @@ test("release_gate_refuses_unless_every_required_item_passes: the filled checkli
 
 test("release_gate_refuses_unless_every_required_item_passes: results", () => {
   refuses(filled({ edit: setCell("APPROVE-MAC-CC", 7, "") }), /APPROVE-MAC-CC .*Result is blank/);
-  refuses(filled({ edit: setCell("REPLY-WIN-CX", 7, "FAIL") }), /REPLY-WIN-CX .*Result is FAIL/);
+  refuses(filled({ edit: setCell("REPLY-MAC-CX", 7, "FAIL") }), /REPLY-MAC-CX .*Result is FAIL/);
   refuses(filled({ edit: setCell("GLS-INSTALL", 7, "N/A") }), /GLS-INSTALL .*Result is N\/A/);
 });
 
 test("release_gate_refuses_unless_every_required_item_passes: the rows the schema fixes", () => {
-  refuses(filled({ edit: (row) => (row.id === "ATTACH-WIN-CX" ? null : row) }), /ATTACH-WIN-CX is missing/);
-  refuses(filled({ edit: (row) => (row.id === "WINS-W3" ? null : row) }), /WINS-W3 is missing/);
+  refuses(filled({ edit: (row) => (row.id === "ATTACH-MAC-CX" ? null : row) }), /ATTACH-MAC-CX is missing/);
+  refuses(filled({ edit: (row) => (row.id === "SPEECH" ? null : row) }), /SPEECH is missing/);
   refuses(filled().replace(/(\| DND-MAC-CC .*\n)/, "$1$1"), /DND-MAC-CC appears 2 times/);
   refuses(filled({ edit: setCell("EXPIRY-MAC-CX", 5, "no") }), /EXPIRY-MAC-CX .*Required is no/);
   refuses(filled({ edit: setCell("REVOKE-MAC-CC", 3, "Windows (WSL)") }), /REVOKE-MAC-CC .*Platform is Windows \(WSL\), expected macOS/);
-  refuses(filled({ edit: setCell("REVOKE-WIN-CX", 4, "Claude Code") }), /REVOKE-WIN-CX .*CLI is Claude Code, expected Codex/);
+  refuses(filled({ edit: setCell("REVOKE-MAC-CX", 4, "Claude Code") }), /REVOKE-MAC-CX .*CLI is Claude Code, expected Codex/);
   // A row the schema does not name can only be recorded, never required.
   refuses(filled({ edit: setCell("FWD-WAKE", 5, "yes") }), /FWD-WAKE is not in the schema and must be Required = no/);
 });
@@ -98,7 +98,7 @@ test("release_gate_refuses_unless_every_required_item_passes: the rows the schem
 test("release_gate_refuses_unless_every_required_item_passes: the rc lineage", () => {
   refuses(filled({ testedBuild: "rokid-coder-v1.0.0-rc.2" }), /Tested build is rokid-coder-v1\.0\.0-rc\.2, not rokid-coder-v1\.0\.0-rc\.3/);
   refuses(filled({ edit: setCell("ALERT-MAC-CC", 6, "rokid-coder-v1.0.0-rc.2") }), /ALERT-MAC-CC is a smoke row tested on rokid-coder-v1\.0\.0-rc\.2/);
-  refuses(filled({ edit: setCell("INSTALL-WIN", 6, "rokid-coder-v1.0.0-rc.1") }), /INSTALL-WIN is a smoke row/);
+  refuses(filled({ edit: setCell("INSTALL-MAC", 6, "rokid-coder-v1.0.0-rc.1") }), /INSTALL-MAC is a smoke row/);
   refuses(filled({ edit: setCell("SPEECH", 6, "rokid-coder-v1.0.0-rc.9") }), /SPEECH was tested on rokid-coder-v1\.0\.0-rc\.9, which is not an ancestor/);
   refuses(filled({ edit: setCell("SPEECH", 6, "") }), /SPEECH .*Tested on is blank/);
   // A non-smoke row carried from an earlier rc of the same line stands.
@@ -107,9 +107,9 @@ test("release_gate_refuses_unless_every_required_item_passes: the rc lineage", (
 
 test("release_gate_refuses_unless_every_required_item_passes: the 6b gate rows", () => {
   // The macOS 13 VM rows (MACG-M1 to M3) were dropped on 2026-12-17: macOS 13 is not supported.
-  refuses(filled({ edit: (row) => (row.id === "WINS-W2" ? null : row) }), /WINS-W2 is missing/);
-  refuses(filled({ edit: setCell("WINS-W1", 7, "") }), /WINS-W1 .*Result is blank/);
-  refuses(filled({ edit: setCell("WINS-W3", 7, "FAIL") }), /WINS-W3 .*Result is FAIL/);
+  refuses(filled({ edit: (row) => (row.id === "UPGRADE-MAC" ? null : row) }), /UPGRADE-MAC is missing/);
+  refuses(filled({ edit: setCell("UNINSTALL-MAC", 7, "") }), /UNINSTALL-MAC .*Result is blank/);
+  refuses(filled({ edit: setCell("REC-KILL-MAC", 7, "FAIL") }), /REC-KILL-MAC .*Result is FAIL/);
   assert.ok(!SCHEMA.rows.some((row) => row.id.startsWith("MACG-M")), "the macOS 13 gate is gone");
 });
 
@@ -177,13 +177,12 @@ test("release_gate_lints_the_real_checklist", () => {
 test("the schema is T11's required-row list, with 6b's gate rows", () => {
   const ids = SCHEMA.rows.map((row) => row.id);
   for (const item of ["ATTACH", "APPROVE", "REPLY", "ALERT", "DND", "RECONNECT", "EXPIRY", "REVOKE"]) {
-    for (const p of ["MAC", "WIN"]) for (const c of ["CC", "CX"]) assert.ok(ids.includes(`${item}-${p}-${c}`), `${item}-${p}-${c}`);
+    for (const p of ["MAC"]) for (const c of ["CC", "CX"]) assert.ok(ids.includes(`${item}-${p}-${c}`), `${item}-${p}-${c}`);
   }
   assert.ok(ids.includes("LAUNCH-MAC-CC") && ids.includes("LAUNCH-MAC-CX"));
-  assert.ok(!ids.includes("LAUNCH-WIN-CC") && !ids.includes("WINS-W9"), "U33 rows are not required");
-  for (const id of Array.from({ length: 8 }, (_, i) => `WINS-W${i + 1}`)) assert.ok(ids.includes(id), id);
+  assert.ok(ids.every((id) => !/-WIN\b|-WIN-|^WINS-/.test(id)), "Windows is not part of v1: no Windows row is required");
   assert.deepEqual(SCHEMA.rows.filter((row) => row.smoke).map((row) => row.id).sort(),
-    ["ALERT-MAC-CC", "ALERT-MAC-CX", "ALERT-WIN-CC", "ALERT-WIN-CX", "INSTALL-MAC", "INSTALL-WIN", "PAIR-MAC", "PAIR-WIN"]);
+    ["ALERT-MAC-CC", "ALERT-MAC-CX", "INSTALL-MAC", "PAIR-MAC"]);
   assert.ok(ids.includes("PLG-CODEX-ARGS") && ids.includes("PLG-LIST-JSON"), "R218 rows");
-  assert.equal(ids.length, 72);
+  assert.equal(ids.length, 41);
 });

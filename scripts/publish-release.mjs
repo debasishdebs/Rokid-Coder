@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { versionFromTag } from "./check-versions.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const NEEDS = ["verify", "suites", "android", "android-install", "macos", "windows"];
+const NEEDS = ["verify", "suites", "android", "android-install", "macos"];
 const SUMS = "SHA256SUMS";
 
 class Refused extends Error {}
