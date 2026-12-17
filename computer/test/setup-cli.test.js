@@ -123,6 +123,9 @@ test("purge_of_a_custom_state_directory_removes_only_what_is_rokid_coders", asyn
   fs.mkdirSync(path.join(shared, "logs"), { recursive: true });
   fs.writeFileSync(path.join(shared, "logs", "app.log"), "mine");
   fs.writeFileSync(path.join(shared, "phone-pins.json"), "ours");
+  // A folder that happens to carry one of our file names is the user's, whatever it holds.
+  fs.mkdirSync(path.join(shared, "agentd.log"), { recursive: true });
+  fs.writeFileSync(path.join(shared, "agentd.log", "keep.txt"), "mine");
   fs.writeFileSync(path.join(shared, "notes.txt"), "mine");
   const configPath = path.join(world.home, ".nexus-agentd", "config.json");
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
@@ -134,6 +137,7 @@ test("purge_of_a_custom_state_directory_removes_only_what_is_rokid_coders", asyn
   assert.ok(!fs.existsSync(path.join(shared, "phone-pins.json")), "a file only Rokid Coder names is gone");
   assert.equal(fs.readFileSync(path.join(shared, "tls", "server.pem"), "utf8"), "maybe mine", "a generic name stays");
   assert.equal(fs.readFileSync(path.join(shared, "logs", "app.log"), "utf8"), "mine", "a generic name stays");
+  assert.equal(fs.readFileSync(path.join(shared, "agentd.log", "keep.txt"), "utf8"), "mine", "a folder named like our file stays");
   assert.match(purge.stdout, /Left .*Documents: it also holds files that are not Rokid Coder's/);
 });
 
@@ -238,4 +242,10 @@ test("a_second_setup_refuses_while_the_first_is_running_and_takes_over_a_stale_l
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("the_daemon_env_file_carries_a_custom_state_directory_to_the_login_start", () => {
+  const { renderEnvFile } = require("../dist/setup/resolve-cli.js");
+  assert.match(renderEnvFile("/usr/bin:/bin", "/Users/me/my state"), /^export NEXUS_AGENTD_STATE_DIR='\/Users\/me\/my state'$/m);
+  assert.doesNotMatch(renderEnvFile("/usr/bin:/bin"), /NEXUS_AGENTD_STATE_DIR/);
 });

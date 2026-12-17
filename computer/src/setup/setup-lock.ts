@@ -35,7 +35,12 @@ export function acquireSetupLock(home: string): () => void {
       if (!Number.isInteger(pid) && Date.now() - statSync(file).mtimeMs < 5_000) {
         throw new SetupError("Another Rokid Coder setup is starting. Wait a moment, then run this again.");
       }
-      rmSync(file, { force: true });
+      // Only the lock we judged stale is removed: another setup may have taken it over since we read it.
+      try {
+        if (readFileSync(file, "utf8").trim() === String(pid) || !Number.isInteger(pid)) rmSync(file, { force: true });
+      } catch {
+        // gone already
+      }
     }
   }
   throw new SetupError("Could not take the setup lock");

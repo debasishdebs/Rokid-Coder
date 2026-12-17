@@ -91,7 +91,9 @@ test("restore_puts_back_the_bytes_behind_a_symlinked_state_folder", async (t) =>
   writeSnapshot(locations, dir, "0.8.0", NOW);
   // The new daemon migrates the pins in place, through the link.
   fs.writeFileSync(pins, "migrated to the new format");
+  fs.writeFileSync(path.join(elsewhere, "made-by-the-new-daemon.pem"), "new");
   restoreSnapshot(locations, dir, NOW);
+  assert.ok(!fs.existsSync(path.join(elsewhere, "made-by-the-new-daemon.pem")), "what the replacement added behind the link is gone");
   assert.ok(fs.lstatSync(tlsLink).isSymbolicLink(), "the link is back");
   assert.deepEqual(fs.readFileSync(pins), before, "the bytes behind it are the 0.8.0 ones again");
 });

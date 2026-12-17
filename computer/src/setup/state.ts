@@ -40,7 +40,7 @@ export type PathClass = "STATE" | "PROGRAM" | "TRANSACTION" | "OTHER";
 const PROGRAM_ENTRIES = new Set(["bin", "env", "install.json"]);
 const TRANSACTION_ENTRIES = new Set(["setup-journal.json", "backups"]);
 /** What agentd keeps in a state directory that is not named for Rokid Coder: nothing else there is snapshotted or restored. */
-const SHARED_DIR_STATE = new Set(["tls", "config.json", "settings.json", "channel", "attached.json", "phone-pins.json", "phone-pins-provisional.json"]);
+const SHARED_DIR_STATE = new Set(["tls", "config.json", "settings.json", "channel", "attached.json", "applied-ids.json", "phone-pins.json", "phone-pins-provisional.json"]);
 const OWNED_STATE_DIR_NAMES = new Set([".rokid-coder", ".nexus-agentd"]);
 
 export interface StateLocations {
@@ -210,11 +210,16 @@ export function writeSnapshot(locations: StateLocations, dir: string, fromVersio
       symlinkSync(readlinkSync(source), target);
       // What the link points at is state too (a tls folder or a config kept in a dotfiles repo): the new daemon
       // migrates and rewrites it in place, and a restored link alone would leave those new bytes.
+      let behind: string | undefined;
       try {
-        cpSync(realpathSync(source), path.join(dir, "linked", entry.root, entry.rel), { recursive: true, dereference: true });
-        entry.linked = true;
+        behind = realpathSync(source);
       } catch {
         // A dangling link has nothing behind it to keep.
+      }
+      if (behind !== undefined) {
+        // A failure to copy what exists is a failure to back up: the snapshot is not made.
+        cpSync(behind, path.join(dir, "linked", entry.root, entry.rel), { recursive: true, dereference: true });
+        entry.linked = true;
       }
     } else {
       copyFileSync(source, target);
@@ -380,10 +385,16 @@ export function restoreSnapshot(locations: StateLocations, snapshotDir: string, 
   for (const entry of inventory.paths) {
     if (!entry.linked) continue;
     const saved = path.join(snapshotDir, "linked", entry.root, entry.rel);
+    let behind: string | undefined;
     try {
-      cpSync(saved, realpathSync(path.join(inventory.roots[entry.root]!, entry.rel)), { recursive: true, force: true, dereference: true });
+      behind = realpathSync(path.join(inventory.roots[entry.root]!, entry.rel));
     } catch {
       // The link no longer leads anywhere: there is nothing to put back through it.
+    }
+    if (behind !== undefined) {
+      // What the replacement added behind a linked folder goes, then the saved bytes: no merge, and no silence.
+      if (lstatSync(saved).isDirectory()) rmSync(behind, { recursive: true, force: true });
+      cpSync(saved, behind, { recursive: true, force: true, dereference: true });
     }
   }
   return discardDir ? { discarded: discardDir } : {};

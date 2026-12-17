@@ -251,7 +251,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
       crashAt: testNumber(env, "ROKID_SETUP_CRASH_AT"),
     };
     // The commands that change the install and its journal run one at a time.
-    if (command === "install" || command === "rollback" || command === "uninstall") releaseLock = acquireSetupLock(home);
+    if (command === "install" || command === "rollback" || command === "uninstall" || command === "plugins" || command === "cli-installed") releaseLock = acquireSetupLock(home);
     switch (command) {
       case "install": {
         const bundle = option(args, "--bundle");

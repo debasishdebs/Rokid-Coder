@@ -925,7 +925,8 @@ export class WsHub {
 
   private send(socket: WebSocket, message: Record<string, unknown>): void {
     // A revoked client, until its socket is gone, hears only that it was revoked.
-    if (this.clients.get(socket)?.revoked === true && message.type !== "link_trust" && message.type !== "ack") {
+    const holder = this.clients.get(socket);
+    if (holder && message.type !== "link_trust" && message.type !== "ack" && (holder.revoked === true || (holder.steerDigest !== undefined && !this.isTrusted(holder)))) {
       return;
     }
     if (socket.readyState === WebSocket.OPEN) {
