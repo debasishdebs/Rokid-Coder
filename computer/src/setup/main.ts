@@ -14,6 +14,7 @@ import { runAgentdPair } from "./pair-step";
 import { type PlatformName, isTestMode, loadPlatform } from "./platform/index";
 import { type PluginStatus, createDriver, removePlugin, syncPlugin } from "./plugins";
 import { cliRunEnv, resolveAll } from "./resolve-cli";
+import { acquireSetupLock } from "./setup-lock";
 import { stateLocations } from "./state";
 import { uninstall } from "./uninstall";
 
@@ -213,6 +214,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
   }
   const json = args.includes("--json");
   const io = makeIo(home, { log: command !== "uninstall", toStderr: json });
+  let releaseLock: (() => void) | undefined;
   try {
     if (command === "migrate-hooks") {
       if ((await migrateInstallHooks(home, io)) === "none") {
@@ -248,6 +250,8 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
       failAt: testNumber(env, "ROKID_SETUP_FAIL_AT"),
       crashAt: testNumber(env, "ROKID_SETUP_CRASH_AT"),
     };
+    // The commands that change the install and its journal run one at a time.
+    if (command === "install" || command === "rollback" || command === "uninstall") releaseLock = acquireSetupLock(home);
     switch (command) {
       case "install": {
         const bundle = option(args, "--bundle");
@@ -319,6 +323,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     process.stderr.write(`rokid-setup: ${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
   } finally {
+    releaseLock?.();
     io.close();
   }
 }
