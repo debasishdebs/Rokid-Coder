@@ -490,6 +490,35 @@ test("a phone forgotten while a conversation is being read gets no detail frame"
   }
 });
 
+test("a phone forgotten a moment ago is sent no snapshot before its link is dropped", async () => {
+  const sockets = [];
+  let acceptConnection;
+  const accepted = new Promise((resolve) => { acceptConnection = resolve; });
+  const server = tls.createServer(await phoneCert("phone"), (socket) => {
+    sockets.push(socket);
+    acceptConnection({ socket, lines: collectLines(socket) });
+  });
+  const port = await listen(server);
+  const pins = pairingPins();
+  const { link, store } = createLink({ pins });
+  try {
+    link.connectToPhone({ host: "127.0.0.1", port, name: "test phone" });
+    const { socket, lines } = await accepted;
+    await lines.waitFor((frame) => frame.type === "hello");
+    socket.write('{"type":"hello_ack","v":1}\n');
+    await lines.waitFor((frame) => frame.type === "snapshot");
+    const seen = lines.length;
+    pins.forget(phoneFingerprint);
+    socket.write('{"type":"refresh"}\n');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(lines.slice(seen).some((frame) => frame.type === "snapshot"), false, "a forgotten phone received a snapshot");
+  } finally {
+    link.stop();
+    store.dispose();
+    await closeServer(server, sockets);
+  }
+});
+
 test("a phone forgotten while its thread_start is being validated starts nothing", async () => {
   const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "nexus-agentd-thread-start-"));
   const sockets = [];

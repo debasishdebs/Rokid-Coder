@@ -80,6 +80,8 @@ interface ClientState {
    * rotation or a forget cuts the client off.
    */
   steerDigest?: Buffer;
+  /** Set when its trust was withdrawn; it is sent nothing more but the notice. */
+  revoked?: boolean;
   /** The SHA-256 of the client cert the phone presented, or undefined when it presented none. */
   peerFingerprint?: string;
   /** Set when this unpinned peer reached an open pairing window: every frame is the SAS session's. */
@@ -660,6 +662,7 @@ export class WsHub {
       if (state.authenticated && state.steerDigest !== undefined && !this.isTrusted(state)) {
         const reason = this.isPinned(state) ? "steer_rotated" : "pin_forgotten";
         state.steerDigest = undefined;
+        state.revoked = true;
         revoked = true;
         this.logger.warn("ws_trust_revoked", {
           reason,
@@ -921,6 +924,10 @@ export class WsHub {
   }
 
   private send(socket: WebSocket, message: Record<string, unknown>): void {
+    // A revoked client, until its socket is gone, hears only that it was revoked.
+    if (this.clients.get(socket)?.revoked === true && message.type !== "link_trust") {
+      return;
+    }
     if (socket.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify(message));
     }

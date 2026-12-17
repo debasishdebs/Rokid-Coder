@@ -1482,6 +1482,10 @@ export class PhoneLink {
     if (!this.authenticated) {
       return false;
     }
+    // A phone forgotten a moment ago, whose link the watcher has not dropped yet, is sent nothing.
+    if (this.revoked) {
+      return false;
+    }
     return this.write(message);
   }
 
