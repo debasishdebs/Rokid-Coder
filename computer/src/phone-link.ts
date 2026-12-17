@@ -1484,7 +1484,8 @@ export class PhoneLink {
       return false;
     }
     // A phone forgotten a moment ago, whose link the watcher has not dropped yet, is sent nothing.
-    if (this.revoked) {
+    // (An ack says only that a frame was refused: the phone is told why.)
+    if (this.revoked && message.type !== "ack") {
       return false;
     }
     return this.write(message);
