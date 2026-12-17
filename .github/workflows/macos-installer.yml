@@ -118,6 +118,22 @@ jobs:
           sh installer/macos/build-pkg.sh --bundle "$BUNDLE" --arch "$ARCH" --out dist-pkg-test --version-suffix test.1
           sh installer/macos/build-pkg.sh --bundle "$BUNDLE" --arch "$ARCH" --out dist-pkg-test --version-suffix test.2
 
+      - name: Check the disk image holds exactly the package the install jobs test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist-pkg
+          dmg=$(ls rokid-coder-*-macos-"$ARCH".dmg)
+          pkg=$(ls rokid-coder-*-macos-"$ARCH".pkg)
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" > /dev/null
+          trap 'hdiutil detach "$mnt" -force > /dev/null 2>&1 || true' EXIT
+          count=$(find "$mnt" -maxdepth 1 -name '*.pkg' | wc -l | tr -d ' ')
+          [ "$count" = 1 ] || { echo "the disk image holds $count packages, not one"; exit 1; }
+          inner=$(find "$mnt" -maxdepth 1 -name '*.pkg')
+          [ "$(shasum -a 256 < "$inner")" = "$(shasum -a 256 < "$pkg")" ] || { echo "the package in the disk image is not the package the install jobs test"; exit 1; }
+          echo "the disk image holds the tested package"
+
       - name: Upload the package and disk image
         uses: actions/upload-artifact@v4
         with:

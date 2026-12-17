@@ -45,6 +45,17 @@ jobs:
       merge_sha: ${{ steps.sync.outputs.merge_sha }}
       report: ${{ steps.sync.outputs.report }}
     steps:
+      # A manual run can be pointed at any branch; its pull request would then target that branch.
+      - name: Refuse any branch but the default one
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::upstream sync runs only on $DEFAULT_BRANCH (this is $REF_NAME): its pull request would have the wrong base"
+            exit 1
+          fi
+
       # The whole history: git subtree finds the last squashed upstream commit in it.
       - name: Check out the default branch
         uses: actions/checkout@v6
