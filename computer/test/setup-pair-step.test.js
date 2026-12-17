@@ -149,3 +149,28 @@ test("without_a_watcher_the_prompt_behaves_as_before", async () => {
   t.type("l");
   assert.equal(await done, "later");
 });
+
+test("a_released_line_reader_leaves_the_terminal_to_a_child_that_inherits_it", async () => {
+  const { spawn } = require("node:child_process");
+  const script = `
+    const { LineReader } = require(${JSON.stringify(require.resolve("../dist/launcher/pair-prompt.js"))});
+    const { spawn } = require("node:child_process");
+    (async () => {
+      const reader = new LineReader(process.stdin);
+      console.log("setup read: " + await reader.next());
+      reader.close(); // what the setup's io.release() does before agentd pair
+      const child = spawn("cat", [], { stdio: ["inherit", "inherit", "inherit"] });
+      child.on("exit", () => process.exit(0));
+    })();
+  `;
+  const parent = spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "inherit"] });
+  let out = "";
+  parent.stdout.on("data", (chunk) => (out += chunk));
+  parent.stdin.write("menu answer\n");
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  parent.stdin.write("y\n");
+  parent.stdin.end();
+  await new Promise((resolve) => parent.on("exit", resolve));
+  assert.match(out, /setup read: menu answer/);
+  assert.match(out, /^y$/m, "the child got the line typed after setup let go");
+});
