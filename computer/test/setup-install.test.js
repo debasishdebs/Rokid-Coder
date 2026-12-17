@@ -340,6 +340,23 @@ test("a_crash_while_retiring_the_old_autostart_leaves_a_record_recovery_can_use"
   assert.equal(world.journal().open, false);
 });
 
+test("a_crash_between_the_manifest_and_the_closed_journal_is_rolled_back_with_the_manifest", async (t) => {
+  const { world, before } = await on080(t);
+  const bundle = world.bundle("1.0.0-test.1");
+  // Step 8.5: the new manifest is written, the journal is still open.
+  const crashed = world.install(bundle, CONSENT, { extraEnv: { ROKID_SETUP_CRASH_AT: "8.5" } });
+  assert.equal(crashed.status, 70);
+  assert.ok(fs.existsSync(path.join(world.home, ".rokid-coder", "install.json")), "the manifest names the new version");
+  assert.equal(world.journal().open, true);
+
+  // The rerun undoes it first; its own install then fails early, so what is left is the undo's work alone.
+  const rerun = world.install(bundle, CONSENT, { extraEnv: { ROKID_SETUP_FAIL_AT: "3" } });
+  assert.equal(rerun.status, 1, rerun.output);
+  assert.match(rerun.stdout, /Rolled back to your 0\.8\.0 setup/);
+  assert.ok(!fs.existsSync(path.join(world.home, ".rokid-coder", "install.json")), "no manifest names a daemon that was rolled back");
+  assert.deepEqual(world.stateBytes(), before);
+});
+
 test("fresh_install_cli_installed_outside_path_reaches_daemon_env", async (t) => {
   const world = makeWorld(t);
   const vendor = world.cli("claude", { dir: path.join(world.root, "vendor") });
