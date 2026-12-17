@@ -68,3 +68,21 @@ test("the CLI exits 1 and names the failure", (t) => {
   assert.equal(clean.status, 0, clean.stderr);
   assert.match(clean.stdout, /1 tests, 0 failed/);
 });
+
+test("a suite that broke without a failed test case, or ran no cases, fails", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "test-results-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // A class that could not start: the error is on the suite, and there is no testcase at all.
+  const broken = path.join(dir, "broken");
+  fs.mkdirSync(broken);
+  fs.writeFileSync(path.join(broken, "TEST-y.xml"), '<testsuite name="com.example.Broken" tests="0" failures="0" errors="1"><error message="init failed">trace</error></testsuite>');
+  const problems = checkResults([broken]).problems.join("\n");
+  assert.match(problems, /has no test cases/);
+  assert.match(problems, /the suite itself broke/);
+
+  // An error reported on the suite beside passing cases is not a pass either.
+  const beside = path.join(dir, "beside");
+  fs.mkdirSync(beside);
+  fs.writeFileSync(path.join(beside, "TEST-z.xml"), '<testsuite name="x" tests="1" failures="0" errors="1"><testcase classname="x" name="ok"/><error message="after all">trace</error></testsuite>');
+  assert.match(checkResults([beside]).problems.join("\n"), /the suite itself broke/);
+});
