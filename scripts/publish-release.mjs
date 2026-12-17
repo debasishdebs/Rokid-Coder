@@ -25,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { versionFromTag } from "./check-versions.mjs";
+import { parseChecklist } from "./release-gate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NEEDS = ["verify", "suites", "android", "android-install", "macos"];
@@ -212,6 +213,13 @@ function promote(argv) {
   sameSet(names, assets.map((asset) => asset.name), `the draft of ${rc}`);
   const sumsText = fs.readFileSync(path.join(assetsDir, SUMS), "utf8");
   if (sumsText !== fs.readFileSync(path.join(sumsDir, SUMS), "utf8")) refuse(`the draft's ${SUMS} differs from run ${runId}'s release-sha256sums`);
+  // The checklist's results belong to the bytes it was run on: a draft rebuilt from the same tag is other bytes.
+  const schema = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts", "checklist-required.json"), "utf8"));
+  const checklistFile = option(argv, "--checklist", false) ?? path.join(ROOT, schema.checklist);
+  const testedSums = parseChecklist(fs.readFileSync(checklistFile, "utf8")).header.testedSums;
+  if (!/^[0-9a-f]{64}$/.test(testedSums ?? "")) refuse("the checklist's Tested SHA256SUMS is not a sha256: it records the bytes the rc was tested on");
+  const draftSums = crypto.createHash("sha256").update(sumsText).digest("hex");
+  if (testedSums !== draftSums) refuse(`the draft of ${rc} is not the build the checklist was run on: its ${SUMS} is ${draftSums}, the checklist says ${testedSums}`);
   const listed = new Map(sumsText.split("\n").filter(Boolean).map((line) => {
     const match = /^([0-9a-f]{64}) {2}(\S+)$/.exec(line);
     if (!match) refuse(`${SUMS} has a line that is not "<sha256>  <name>"`);

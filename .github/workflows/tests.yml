@@ -158,6 +158,12 @@ jobs:
         working-directory: computer
         run: npm test
 
+      # The macOS installer's own suites (distribution, references, scripts, state check). They need macOS's tools.
+      - name: Run the installer unit suites
+        if: runner.os == 'macOS'
+        working-directory: computer
+        run: npm run test:installers
+
   android:
     name: SDK, hub and app unit tests
     runs-on: ubuntu-latest

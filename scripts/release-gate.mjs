@@ -22,7 +22,8 @@ const CLIS = new Set(["Claude Code", "Codex", "—"]);
 const RESULTS = new Set(["PASS", "FAIL", "N/A", ""]);
 const RC_TAG = /^rokid-coder-v\d+\.\d+\.\d+-rc\.\d+$/;
 const PLACEHOLDER = /^<[^<>]+>$/;
-const HEADERS = { testedBuild: "Tested build:", finalReviews: "Final reviews:", windowsVerified: "ROKID_RK_WINDOWS_VERIFIED:" };
+const HEADERS = { testedBuild: "Tested build:", testedSums: "Tested SHA256SUMS:", finalReviews: "Final reviews:", windowsVerified: "ROKID_RK_WINDOWS_VERIFIED:" };
+const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 /** Splits a table row on its unescaped pipes. */
 function cells(line) {
@@ -83,6 +84,9 @@ export function lint(text, schema) {
   const at = (row) => `${row.id} (line ${row.line})`;
   if (header.testedBuild !== undefined && !PLACEHOLDER.test(header.testedBuild) && !RC_TAG.test(header.testedBuild)) {
     problems.push(`Tested build is ${header.testedBuild}, neither an rc tag nor a placeholder`);
+  }
+  if (header.testedSums !== undefined && !PLACEHOLDER.test(header.testedSums) && !SHA256_HEX.test(header.testedSums)) {
+    problems.push(`Tested SHA256SUMS is ${header.testedSums}, neither a 64-digit sha256 nor a placeholder`);
   }
   if (header.windowsVerified !== undefined && !["yes", "no", "<yes|no>"].includes(header.windowsVerified)) {
     problems.push(`ROKID_RK_WINDOWS_VERIFIED is ${header.windowsVerified}, not yes or no`);
@@ -180,6 +184,8 @@ export function gate({ text, schema, rcTag, repo }) {
   const rcCommit = repo.commitOf(rcTag);
   if (!rcCommit) return [...problems, `the tag ${rcTag} does not exist`];
   if (header.testedBuild !== rcTag) problems.push(`Tested build is ${header.testedBuild}, not ${rcTag}`);
+  // The results are for these bytes, not for whatever the tag is rebuilt into: the draft's SHA256SUMS must hash to this.
+  if (!SHA256_HEX.test(header.testedSums ?? "")) problems.push("Tested SHA256SUMS is not the sha256 of the tested rc's SHA256SUMS");
 
   const byId = new Map(rows.map((row) => [row.id, row]));
   for (const expected of schema.rows) {
