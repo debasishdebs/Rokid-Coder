@@ -360,3 +360,14 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - Leaving the glasses step during APK preparation can still start an upload that the wearer then no longer wants; it is the install the wearer began, and uninstalling the glasses app is one tap.
 - Both glasses shells (upstream Nexus and Rokid Coder) share watchdog paths on the glasses: the product tells the wearer to stop the other app first (release notes, "If Rokid Nexus is installed").
 - CI does not assemble the two upstream shell APKs separately: noted for 1.1.
+
+**Third rehearsal review (rc.25 commit 44956229), fixed:** a Codex turn is not started for a phone forgotten between `thread/start` and `turn/start`.
+
+**Accepted or deferred to 1.0.1, with the reason:**
+- The hello rejection log can carry a peer's `reason` text: the reason is shown only to the local log (mode 0600) and never contains a secret agentd generated; redaction of peer text is planned for 1.0.1.
+- A link lost after both confirmations and before the credentials are stored leaves the Add a computer screen on "Finishing" until Cancel; the pairing window is two minutes, and Cancel restarts it.
+- A binary frame during the Android wss pairing is not aborted; it is ignored, no frame type is binary in the protocol, and no state changes on it.
+- Re-pairing can repeat the PhoneLink recovery failure only on a network where the phone cannot dial the Mac; Tailscale or the same Wi-Fi works, and the Mac dials the phone.
+- "Stop hub" in the release notes stops the phone's hub, not the glasses helpers of the other shell; the notes tell the wearer to stop the other app, and the glasses helpers are the same files either way.
+- The upstream-sync workflow can replace a same-day sync branch before its suites run: it is development tooling, not shipped, and the PR it opens is reviewed by the owner.
+- The identity lint covers upstream IDs only; Rokid Coder's own IDs are fixed by the signing config and the CI bundle check.

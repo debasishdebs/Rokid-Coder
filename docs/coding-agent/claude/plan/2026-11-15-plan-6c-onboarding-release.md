@@ -567,3 +567,16 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - A failed Screen reply whose prompt cannot be read back drops the keystrokes the launcher held during it rather than typing them into a screen that may be showing a dialog; the user retypes.
 - The persisted pairing window can be reused by a restarted service before onboarding clears it, and a disconnect between the two confirmations and the credentials leaves onboarding on "finishing the secure link" with no retry; the window is two minutes and Cancel restarts the step.
 - Upstream sync (development tooling, not shipped) can force-push a same-day sync branch before its suites finish; the captured release-run fixture is synthetic: noted for 1.1.
+
+**Third rehearsal review (rc.25 commit 44956229), fixed:**
+- A Screen reply is typed while Claude is busy only when the phone's "Replies while background work runs" switch is on (the amendment above is now true of the code).
+- The glasses pairing card whose delivery failed confirms nothing until a delivered draw.
+- The Android test check fails a suite that broke without a failed case or ran no cases.
+- The release gate carries a checklist row forward only from an rc of the same version.
+
+**Accepted or deferred to 1.0.1, with the reason:**
+- "Not now" during the APK copy can still start an upload that the wearer then no longer wants; it is the install the wearer began, and uninstalling the glasses app is one tap.
+- A second inbound pairing peer is rejected at the consumed window before the first attempt is aborted; both fail closed and the first attempt times out.
+- The emulator speech test leaves cancel, injected error and service-type checks to the hardware rows SPEECH and BOOT-VOICE, as amended.
+- Upstream validation's plugin step is `continue-on-error`; the sync report may then read a failed plugin suite as success: development tooling, and the PR is reviewed by the owner.
+- T10's hosted rehearsal records (run links of the clean and conflicting syncs and the refused publish) are added to the evidence after the owner's runs.
