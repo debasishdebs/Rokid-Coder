@@ -21,7 +21,7 @@ die() {
   exit 1
 }
 
-bundle= arch= out= suffix= min_os=13.0 render= version=
+bundle= arch= out= suffix= min_os=15.0 render= version=
 while [ $# -gt 0 ]; do
   case $1 in
     --bundle) bundle=${2:?}; shift 2 ;;
@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case $arch in arm64 | x64) ;; *) die "--arch must be arm64 or x64" ;; esac
-case $min_os in "" | *[!0-9.]*) die "--min-os must be a version like 13.0" ;; esac
+case $min_os in "" | *[!0-9.]*) die "--min-os must be a version like 15.0" ;; esac
 
 render_distribution() {
   case $1 in "" | *[!0-9A-Za-z.-]*) die "unusable version '$1'" ;; esac

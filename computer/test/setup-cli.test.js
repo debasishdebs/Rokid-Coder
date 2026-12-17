@@ -117,8 +117,12 @@ test("purge_of_a_custom_state_directory_removes_only_what_is_rokid_coders", asyn
   assert.equal(world.install(world.bundle("1.0.0-test.1")).status, 0);
   // The state directory was pointed at a folder that holds the user's own files too.
   const shared = path.join(world.home, "Documents");
+  // Generic names (a tls or logs folder) could be the user's own: they are never deleted from such a directory.
   fs.mkdirSync(path.join(shared, "tls"), { recursive: true });
-  fs.writeFileSync(path.join(shared, "tls", "agent-cert.pem"), "ours");
+  fs.writeFileSync(path.join(shared, "tls", "server.pem"), "maybe mine");
+  fs.mkdirSync(path.join(shared, "logs"), { recursive: true });
+  fs.writeFileSync(path.join(shared, "logs", "app.log"), "mine");
+  fs.writeFileSync(path.join(shared, "phone-pins.json"), "ours");
   fs.writeFileSync(path.join(shared, "notes.txt"), "mine");
   const configPath = path.join(world.home, ".nexus-agentd", "config.json");
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
@@ -127,7 +131,9 @@ test("purge_of_a_custom_state_directory_removes_only_what_is_rokid_coders", asyn
   const purge = world.run(["uninstall", "--purge", "--yes"]);
   assert.equal(purge.status, 0, purge.output);
   assert.equal(fs.readFileSync(path.join(shared, "notes.txt"), "utf8"), "mine", "the user's file survives");
-  assert.ok(!fs.existsSync(path.join(shared, "tls")), "what is Rokid Coder's in it is gone");
+  assert.ok(!fs.existsSync(path.join(shared, "phone-pins.json")), "a file only Rokid Coder names is gone");
+  assert.equal(fs.readFileSync(path.join(shared, "tls", "server.pem"), "utf8"), "maybe mine", "a generic name stays");
+  assert.equal(fs.readFileSync(path.join(shared, "logs", "app.log"), "utf8"), "mine", "a generic name stays");
   assert.match(purge.stdout, /Left .*Documents: it also holds files that are not Rokid Coder's/);
 });
 
@@ -189,4 +195,17 @@ test("refuses_to_run_as_root", (t) => {
   // The uid seam is a test hook only.
   const real = world.run(["no-such-command"], { extraEnv: { ROKID_SETUP_FAKE_UID: "0", ROKID_SETUP_TEST: "" } });
   assert.match(real.stderr, /^Usage: rokid-setup/);
+});
+
+test("purge_refuses_an_alias_of_the_home_directory_that_differs_only_in_case_or_by_a_link", async (t) => {
+  const world = makeWorld(t);
+  const { purgeRefusal } = require("../dist/setup/uninstall.js");
+  const link = path.join(path.dirname(world.home), `home-link-${process.pid}`);
+  fs.symlinkSync(world.home, link);
+  t.after(() => fs.rmSync(link, { force: true }));
+  assert.match(purgeRefusal(link, world.home), /home directory/);
+  assert.match(purgeRefusal(path.dirname(link), world.home), /contains your home directory/);
+  if (process.platform === "darwin") {
+    assert.match(purgeRefusal(world.home.toUpperCase(), world.home), /home directory/);
+  }
 });

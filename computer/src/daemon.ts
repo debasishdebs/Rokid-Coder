@@ -664,11 +664,11 @@ async function startDaemonUndoable(daemonOptions: DaemonOptions, undoOnFailure: 
     detailProvider,
     onDetailOpen,
     discoveryPort: daemonOptions.discoveryPort,
-    onThreadStart: (provider, projectPath, prompt) => {
+    onThreadStart: (provider, projectPath, prompt, stillAllowed) => {
       if (provider === "claude") {
         return spawnClaudeThread(projectPath, prompt);
       }
-      return codexMonitor?.startThread(projectPath, prompt) ?? Promise.resolve({
+      return codexMonitor?.startThread(projectPath, prompt, stillAllowed) ?? Promise.resolve({
         ok: false,
         error: "Codex is not available on this computer",
       });

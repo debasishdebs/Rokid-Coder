@@ -51,7 +51,16 @@ export function checkResults(dirs) {
       continue;
     }
     for (const file of files) {
-      for (const testcase of testcases(fs.readFileSync(path.join(dir, file), "utf8"))) {
+      const xml = fs.readFileSync(path.join(dir, file), "utf8");
+      const cases = testcases(xml);
+      // A suite that broke before or between its tests (a class that cannot start, an error outside any case)
+      // reports it on the suite, with no failed test case to count: that is still a failure, never a pass.
+      const suiteTag = /<testsuite\b[^>]*>/.exec(xml)?.[0] ?? "";
+      const reported = Number(attribute(suiteTag, "failures") || 0) + Number(attribute(suiteTag, "errors") || 0);
+      const counted = cases.filter((testcase) => testcase.failed).length;
+      if (cases.length === 0) problems.push(`${path.join(dir, file)} has no test cases`);
+      if (reported > counted) problems.push(`${path.join(dir, file)} reports ${reported} failures or errors but only ${counted} failed test cases: the suite itself broke`);
+      for (const testcase of cases) {
         total++;
         if (!testcase.failed) continue;
         failed++;

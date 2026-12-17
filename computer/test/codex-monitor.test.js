@@ -531,10 +531,18 @@ test("startThread creates, adopts, and optionally starts a turn in binding order
     });
     assert.equal(store.get("started-thread-1").provider, "codex");
 
+    // A phone forgotten while the thread was made gets no turn.
+    requestStart = messages.length;
+    assert.deepEqual(await monitor.startThread("E:\\work\\forgotten", "Do work", () => false), {
+      ok: false,
+      error: "Phone link closed",
+    });
+    assert.deepEqual(messages.slice(requestStart).map((message) => message.method), ["thread/start"]);
+
     requestStart = messages.length;
     assert.deepEqual(await monitor.startThread("E:\\work\\empty", ""), {
       ok: true,
-      sessionId: "started-thread-2",
+      sessionId: "started-thread-3",
     });
     assert.deepEqual(messages.slice(requestStart).map((message) => message.method), [
       "thread/start",
