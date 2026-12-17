@@ -80,6 +80,8 @@ interface PendingApproval {
   /** Stops listening for the hook's connection to drop. */
   release?: () => void;
   call?: ToolCall;
+  /** When the wait ends, by the manager's clock: a decision at or after it is too late. */
+  deadline: number;
 }
 
 /**
@@ -393,7 +395,7 @@ export class ApprovalManager {
     return new Promise<ApprovalDecision | undefined>((resolve) => {
       const timer = setTimeout(() => this.onTimeout(request.requestId), this.waitLimitMs);
       timer.unref();
-      const pending: PendingApproval = { request, timer, resolve, call };
+      const pending: PendingApproval = { request, timer, resolve, call, deadline: this.now() + this.waitLimitMs };
       if (closed) {
         const onAbort = () => this.resolveLocal(request.requestId, "hook_closed", true);
         closed.addEventListener("abort", onAbort, { once: true });
@@ -450,6 +452,12 @@ export class ApprovalManager {
 
   /** False when nothing is waiting on that request any more (answered, expired or gone). */
   handleDecision(requestId: string, decision: ApprovalDecision): boolean {
+    const waiting = this.pending.get(requestId);
+    if (waiting && this.now() >= waiting.deadline) {
+      // Past its deadline the approval has expired, whether or not the timer callback has run yet.
+      this.onTimeout(requestId);
+      return false;
+    }
     const pending = this.take(requestId);
     if (!pending) {
       return false;
