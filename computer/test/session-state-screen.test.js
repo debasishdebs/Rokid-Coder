@@ -100,6 +100,21 @@ test("other_modes_and_anything_agentd_knows_of_keep_the_file_rule", () => {
   assert.equal(other.router.followupState(KEY), "unavailable");
 });
 
+test("a_reply_waiting_in_line_is_dropped_unsent_when_its_phone_is_no_longer_trusted", async () => {
+  const t = setup({ mode: "auto", status: "idle", report: "empty" });
+  const none = () => ({ ok: false, error: "not_held" });
+  const first = t.router.followup(KEY, "first", none);
+  await until(() => t.port.pending, 2000, "the first command");
+  let trusted = true;
+  const second = t.router.followup(KEY, "second", none, () => trusted);
+  trusted = false; // the phone was forgotten while its reply waited behind the first
+  t.port.settle({ ok: true });
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await second, { ok: false, error: "phone_gone" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(t.port.sent.map((s) => s.text), ["first"], "the forgotten phone's reply was never typed");
+});
+
 test("the_screens_word_does_not_type_while_claude_is_busy_unless_the_phones_switch_is_on", async () => {
   for (const status of ["busy", "shell"]) {
     const off = setup({ mode: "auto", status, report: "empty", bg: false });

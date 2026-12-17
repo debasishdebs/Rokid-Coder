@@ -1402,7 +1402,13 @@ export class LauncherRouter {
    * A follow-up for a bound session: a held Stop takes it as before
    * (`deliverHeld`); a session that is idle past the wait limit gets it typed.
    */
-  async followup(key: SessionKey, text: string, deliverHeld: () => RouteOutcome): Promise<RouteOutcome> {
+  async followup(
+    key: SessionKey,
+    text: string,
+    deliverHeld: () => RouteOutcome,
+    /** False once the phone that sent the reply is no longer trusted: a reply still in line is dropped unsent. */
+    stillAllowed: () => boolean = () => true,
+  ): Promise<RouteOutcome> {
     const start = this.port.binding(key);
     if (!start) {
       return fail("not_launcher");
@@ -1425,6 +1431,9 @@ export class LauncherRouter {
       if (this.clock() >= deadline) {
         return fail("busy");
       }
+      if (!stillAllowed()) {
+        return fail("phone_gone");
+      }
       const turn = this.port.channelState?.(key) ?? "none";
       const outcome =
         turn === "ready"
@@ -1441,7 +1450,7 @@ export class LauncherRouter {
       if (channel !== "none" || turn !== "none") {
         this.log?.("reply_route_fallback", { session: key });
       }
-      return this.followupScreen(key, start.gen, epoch, text, deliverHeld, deadline);
+      return this.followupScreen(key, start.gen, epoch, text, deliverHeld, deadline, stillAllowed);
     });
   }
 
@@ -1452,6 +1461,7 @@ export class LauncherRouter {
     text: string,
     deliverHeld: () => RouteOutcome,
     deadline?: number,
+    stillAllowed: () => boolean = () => true,
   ): Promise<RouteOutcome> {
     if (looksLikeCommand(text)) {
       // Typed at the prompt it would run as a slash command or a shell line; a reply is never one.
@@ -1466,6 +1476,11 @@ export class LauncherRouter {
     }
     if (ready !== "ready" && ready !== "ready_bg" && ready !== "ready_screen") {
       return fail(ready);
+    }
+    if (!stillAllowed()) {
+      // Ready was claimed for this reply: give it back unsent.
+      this.states.release(key);
+      return fail("phone_gone");
     }
     return this.run(key, gen, epoch, { command: "text", text }, ready !== "ready", ready === "ready_screen");
   }
