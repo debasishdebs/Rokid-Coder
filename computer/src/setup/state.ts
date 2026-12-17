@@ -4,6 +4,7 @@ import {
   cpSync,
   existsSync,
   lstatSync,
+  statSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -235,7 +236,20 @@ export async function checkSnapshot(snapshotDir: string): Promise<CheckResult> {
     for (const [root, dir] of [["nexus", nexus], ["state", state]] as const) {
       const source = path.join(snapshotDir, "files", root);
       if (existsSync(source)) {
-        cpSync(source, dir, { recursive: true, verbatimSymlinks: true });
+        // The check writes into this copy (the config is re-pointed, the pins are migrated), so a symlink in it
+        // must not lead out of it: the files behind links are copied, and a dangling link is left out.
+        cpSync(source, dir, {
+          recursive: true,
+          dereference: true,
+          filter: (src) => {
+            try {
+              statSync(src);
+              return true;
+            } catch {
+              return false;
+            }
+          },
+        });
       } else {
         mkdirSync(dir, { recursive: true });
       }
