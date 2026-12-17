@@ -810,7 +810,7 @@ export class CodexMonitor {
     return codexThreadMessages(response.thread, limit);
   }
 
-  async startThread(cwd: string, prompt: string): Promise<ThreadStartResult> {
+  async startThread(cwd: string, prompt: string, stillAllowed: () => boolean = () => true): Promise<ThreadStartResult> {
     if (!this.state.available || this.stopped || !this.socket) {
       return { ok: false, error: "Codex is not available on this computer" };
     }
@@ -827,6 +827,10 @@ export class CodexMonitor {
       this.trimThreads();
       if (this.threads.has(response.thread.id)) {
         this.publishThread(response.thread.id);
+      }
+      // The thread exists; the phone that asked may have been forgotten while it was made, and then it gets no turn.
+      if (!stillAllowed()) {
+        return { ok: false, error: "Phone link closed" };
       }
       if (prompt) {
         await this.request<TurnStartResponse>(

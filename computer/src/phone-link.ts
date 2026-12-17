@@ -79,6 +79,8 @@ export interface PhoneLinkOptions {
     provider: AgentProvider,
     path: string,
     prompt: string,
+    /** False once the phone that asked was forgotten or its link went: a multi-step start stops before its next step. */
+    stillAllowed: () => boolean,
   ) => Promise<ThreadStartResult>;
   /** `trusted` is whether the link that came up may steer. */
   onConnected?: (trusted: boolean) => void;
@@ -1328,7 +1330,7 @@ export class PhoneLink {
         // The phone was forgotten, or its link went, while the directory was being checked: it starts nothing.
         result = { ok: false, error: "Phone link closed" };
       } else {
-        result = await this.invokeThreadStart(provider, requestedPath, prompt);
+        result = await this.invokeThreadStart(provider, requestedPath, prompt, () => this.trustedConnected && this.socket === socket);
       }
     }
 
@@ -1382,6 +1384,7 @@ export class PhoneLink {
     provider: AgentProvider,
     requestedPath: string,
     prompt: string,
+    stillAllowed: () => boolean,
   ): Promise<ThreadStartResult> {
     const callback = this.options.onThreadStart;
     if (!callback) {
@@ -1406,7 +1409,7 @@ export class PhoneLink {
       );
       timer.unref();
       void Promise.resolve()
-        .then(() => callback(provider, requestedPath, prompt))
+        .then(() => callback(provider, requestedPath, prompt, stillAllowed))
         .then(finish, (error) => finish({ ok: false, error: shortErrorMessage(error) }));
     });
   }
