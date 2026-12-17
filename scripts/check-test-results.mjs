@@ -59,6 +59,7 @@ export function checkResults(dirs) {
       const reported = Number(attribute(suiteTag, "failures") || 0) + Number(attribute(suiteTag, "errors") || 0);
       const counted = cases.filter((testcase) => testcase.failed).length;
       if (cases.length === 0) problems.push(`${path.join(dir, file)} has no test cases`);
+      else if (cases.every((testcase) => testcase.skipped)) problems.push(`${path.join(dir, file)} skipped every test case: it ran nothing`);
       if (reported > counted) problems.push(`${path.join(dir, file)} reports ${reported} failures or errors but only ${counted} failed test cases: the suite itself broke`);
       for (const testcase of cases) {
         total++;

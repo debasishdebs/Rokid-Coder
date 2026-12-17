@@ -301,6 +301,9 @@ export class DarwinPlatform implements PlatformHooks {
   }
 
   async startLegacyAutostart(record: RetiredRecord): Promise<void> {
+    // A retry after a crash that left the job loaded: bootstrapping it again would fail, and it is already up.
+    const loaded = await this.run(LAUNCHCTL, ["print", `${this.domain}/${record.label}`]);
+    if (loaded.code === 0) return;
     const result = await this.run(LAUNCHCTL, ["bootstrap", this.domain, record.originalPath]);
     if (result.code !== 0) {
       throw new Error(`launchctl bootstrap ${record.label} failed: ${result.stderr.trim() || `exit ${result.code}`}`);

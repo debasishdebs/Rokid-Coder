@@ -206,9 +206,11 @@ class SasPairingTest {
         unseenCard.deliveryFailed()
         assertFalse(unseenCard.confirm())
         assertFalse(unseen.types().contains("sas_confirm"))
-        unseenCard.card()
+        // The code is drawn again after the failure: it counts from that draw, not from the failed one.
         now += 2_000L
         unseenCard.card()
+        assertFalse(unseenCard.confirm())
+        now += 2_000L
         assertTrue(unseenCard.confirm())
     }
 

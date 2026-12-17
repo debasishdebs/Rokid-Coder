@@ -325,6 +325,19 @@ test("rerun_after_crash_completes_open_journal_undo", async (t) => {
   assert.equal(world.journal().open, false);
 });
 
+test("uninstall_after_an_interrupted_install_undoes_it_first_and_leaves_nothing_behind", async (t) => {
+  const { world, before } = await on080(t);
+  const bundle = world.bundle("1.0.0-test.1");
+  const crashed = world.install(bundle, CONSENT, { extraEnv: { ROKID_SETUP_CRASH_AT: "8" } });
+  assert.equal(crashed.status, 70);
+  assert.equal(world.journal().open, true);
+  const removal = world.run(["uninstall"]);
+  assert.equal(removal.status, 0, removal.output);
+  assert.match(removal.stdout, /An earlier setup did not finish\. Undoing it first\.\n[\s\S]*Rolled back to your 0\.8\.0 setup/);
+  assert.equal(world.journal()?.open ?? false, false, "the journal is closed, not deleted while open");
+  assert.deepEqual(world.stateBytes(), before, "the 0.8.0 state is back");
+});
+
 test("a_crash_while_retiring_the_old_autostart_leaves_a_record_recovery_can_use", async (t) => {
   const { world, before, legacy } = await on080(t);
   const bundle = world.bundle("1.0.0-test.1");

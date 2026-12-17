@@ -113,6 +113,8 @@ internal class GlassesPairingCard(
      */
     fun deliveryFailed() {
         shown.render(null)
+        // The next draw of even the same code starts its wait again.
+        drawnFor = null
     }
 
     fun card(): NexusCard {

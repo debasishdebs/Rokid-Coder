@@ -1,6 +1,4 @@
-import { createHash } from "node:crypto";
 import { closeSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { SetupError } from "./orchestrator";
 
@@ -19,7 +17,8 @@ function alive(pid: number): boolean {
  * process is gone is stale and taken over. Returns the release function.
  */
 export function acquireSetupLock(home: string): () => void {
-  const file = path.join(os.tmpdir(), `rokid-setup-${createHash("sha1").update(path.resolve(home)).digest("hex").slice(0, 16)}.lock`);
+  // In the home directory itself, so two terminals with different TMPDIR values still meet at one file.
+  const file = path.join(path.resolve(home), ".rokid-setup.lock");
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const fd = openSync(file, "wx", 0o600);

@@ -39,7 +39,7 @@ export type PathClass = "STATE" | "PROGRAM" | "TRANSACTION" | "OTHER";
 const PROGRAM_ENTRIES = new Set(["bin", "env", "install.json"]);
 const TRANSACTION_ENTRIES = new Set(["setup-journal.json", "backups"]);
 /** What agentd keeps in a state directory that is not named for Rokid Coder: nothing else there is snapshotted or restored. */
-const SHARED_DIR_STATE = new Set(["tls", "config.json", "settings.json", "channel", "phone-pins.json", "phone-pins-provisional.json"]);
+const SHARED_DIR_STATE = new Set(["tls", "config.json", "settings.json", "channel", "attached.json", "phone-pins.json", "phone-pins-provisional.json"]);
 const OWNED_STATE_DIR_NAMES = new Set([".rokid-coder", ".nexus-agentd"]);
 
 export interface StateLocations {
@@ -111,7 +111,10 @@ export function classify(locations: StateLocations, file: string): PathClass {
   }
   const nexusRel = inside(locations.nexusDir);
   if (nexusRel !== undefined) {
-    return absolute.endsWith(".log") ? "OTHER" : "STATE";
+    if (absolute.endsWith(".log")) return "OTHER";
+    // NEXUS_AGENTD_STATE_DIR can name a folder with the user's own files: only agentd's names are state there.
+    if (!OWNED_STATE_DIR_NAMES.has(path.basename(locations.nexusDir)) && !SHARED_DIR_STATE.has(nexusRel.split(path.sep)[0])) return "OTHER";
+    return "STATE";
   }
   return "OTHER";
 }
