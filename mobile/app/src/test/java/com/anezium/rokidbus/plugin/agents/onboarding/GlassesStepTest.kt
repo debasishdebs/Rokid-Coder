@@ -121,8 +121,10 @@ class GlassesStepTest {
         assertTrue(step.view.value.detail.orEmpty().contains("Nearby devices"))
         assertEquals("nothing touched CXR", listOf("startFromForeground"), calls)
 
-        host.ready.value = true
+        // Retry asks for the service again, not only waits: that is what helps once the permission is allowed.
         step.retry()
+        assertEquals(listOf("startFromForeground", "startFromForeground"), calls)
+        host.ready.value = true
         advanceTimeBy(2_000L)
         runCurrent()
         assertEquals(GlassesPhase.APP, step.view.value.phase)

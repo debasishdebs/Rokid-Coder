@@ -84,6 +84,9 @@ internal class GlassesStepController(
     /** Retry, from the coexistence guidance or a failed connect. */
     fun retry() {
         if (work?.isActive == true) return
+        // Ask for the service again: after a refusal (a permission the wearer has since allowed) waiting alone would
+        // never bring it up.
+        host.startFromForeground()
         work = scope.launch {
             if (!awaitReady()) return@launch
             connect(waitForStoredToken = false)
