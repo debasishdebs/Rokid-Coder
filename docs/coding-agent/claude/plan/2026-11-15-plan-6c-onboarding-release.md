@@ -519,3 +519,38 @@ Nothing is published before this passes. The release stays a draft prerelease, a
   - If they all PASS, the fix wave sets it where 6b reads it, then a new rc re-runs those rows and the Windows smoke rows.
   - Otherwise, 1.0 ships with the Windows launcher hint (U33).
 - [ ] **Step 5 (user):** dispatch `publish-release.yml` with the passing rc and approve the `release` environment. The gate checks the checklist, the hashes and the review, then publishes exactly the tested files as `rokid-coder-v1.0.0`.
+
+## Amendments after this plan (2026-12-17)
+
+**Scope.** Version 1.0 ships on **macOS and Android only** (owner decision, 2026-12-17). Windows (the WSL installer, its
+checks W1 to W9 and its 31 checklist rows) moves to 1.0.2 and is not built, required or published by the 1.0 release
+(`release.yml`, `release-assets.txt`, `checklist-required.json`). Findings about the Windows installer are out of scope
+for an execution review of this plan against 1.0, and are tracked in the roadmap under 1.0.2. macOS 13 is no longer a
+supported minimum (macOS 15 or later is what is tested), so its VM gate rows left the checklist.
+
+**After this plan.** The code gained features this plan does not describe: the official reply channel and its
+first-in-first-out queue, sessions on the phone with the glasses choice, and the per-model context window. A review of
+this plan should flag them only where they weaken something the plan requires.
+
+The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/reviews/2026-12-17-safety-pass.md`.
+
+**Fixed since the rehearsal review of 2026-12-17:**
+- The checklist records the sha256 of the rc draft's SHA256SUMS (`Tested SHA256SUMS`); the gate requires it and promotion
+  refuses a draft that hashes differently, so results belong to the bytes that were tested.
+- The shipped disk image is checked against the package the install jobs test (see 6b).
+- Android 14: a denied Nearby devices permission no longer leaves the glasses step waiting for the service for good; it
+  says what to allow and offers Retry after 15 seconds.
+- Onboarding does not ask a finished step again, so finishing the glasses later does not force a second pairing.
+- A second SAS peer cannot deadlock the pairing screen.
+- Upstream sync refuses to run off the default branch.
+
+**Accepted, with the reason:**
+- The Screen reply path can type while Claude is busy only through the setting "Replies while background work runs",
+  which is experimental, off by default and carries an explicit warning; with it off (the default) replies are typed
+  only at an idle prompt, never over a dialog, a draft or the user's own text. This is an owner-enabled, documented
+  exception to the idle-only rule. A permission dialog that opens in the last milliseconds before an Enter cannot be
+  seen by any screen reading; the Official channel route types nothing.
+- The emulator speech test uses an in-process recognizer; the platform recognition service, the intervening cancel and
+  the microphone-type assertions are covered by the hardware rows SPEECH and BOOT-VOICE.
+- The gate accepts any ancestor rc for non-smoke rows by design ("a row carried from an earlier rc of the same line
+  stands"); the smoke rows ALERT, INSTALL and PAIR must be tested on the final rc, and the checklist is bound to its bytes.
