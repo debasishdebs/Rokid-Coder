@@ -169,16 +169,19 @@ open class PairingAttemptsModel internal constructor(
      * end), or when the window is shut: it is spent here, by the first commitment on either
      * transport, and only the wearer opens another.
      */
-    @Synchronized
     internal fun begin(responder: SasResponder): Boolean {
-        val running = current?.takeIf { it !== responder && it.active }
-        if (running != null) {
-            running.abort("second_peer")
-            return false
+        // The decision is made under this model's lock; the other attempt is aborted after it is released. An
+        // attempt holds its own lock while it publishes here, so aborting it from inside this lock could wait
+        // for a lock whose holder is waiting for this one.
+        val running: SasResponder?
+        val allowed: Boolean
+        synchronized(this) {
+            running = current?.takeIf { it !== responder && it.active }
+            allowed = running == null && window?.invoke() == true
+            if (allowed) current = responder
         }
-        if (window?.invoke() != true) return false
-        current = responder
-        return true
+        running?.abort("second_peer")
+        return allowed
     }
 
     @Synchronized
@@ -239,7 +242,7 @@ internal class SasResponder(
     @Volatile var attempt: String = ""
         private set
 
-    private var state = AttemptState.PEER_TLS
+    @Volatile private var state = AttemptState.PEER_TLS
     private var commitment: String? = null
     private var np: ByteArray? = null
     private var code: String? = null
@@ -247,7 +250,8 @@ internal class SasResponder(
     private var remoteConfirmed = false
     private var stored: PairingRecord? = null
 
-    val active: Boolean @Synchronized get() = state != AttemptState.PINNED && state != AttemptState.ABORTED
+    /** Read without the lock, so the attempts model can ask while another thread holds it. */
+    val active: Boolean get() = state != AttemptState.PINNED && state != AttemptState.ABORTED
 
     @Synchronized
     fun receive(line: String) {
