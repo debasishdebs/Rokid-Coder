@@ -170,11 +170,14 @@ function promoteWorld() {
   };
 }
 
-function promote(t, mutate = () => {}) {
+function promote(t, mutate = () => {}, { tested } = {}) {
   const s = sandbox(t);
   const world = promoteWorld();
   mutate(world);
-  return s.run(world, "promote", "--rc", RC, "--repo", REPO, "--work", path.join(s.dir, "work"));
+  // The checklist records the digest of the SHA256SUMS the rc was tested on; by default it is this draft's.
+  const checklist = path.join(s.dir, "checklist.md");
+  fs.writeFileSync(checklist, `Tested SHA256SUMS: ${tested ?? sha256(world.releases[RC].SHA256SUMS)}\n`);
+  return s.run(world, "promote", "--rc", RC, "--repo", REPO, "--work", path.join(s.dir, "work"), "--checklist", checklist);
 }
 
 function refused(t, mutate, pattern) {
@@ -236,6 +239,17 @@ test("publish_promotes_exact_tested_artifacts: refuses what was not tested", (t)
   }, /release-provenance\.json names commit c+/);
   refused(t, (w) => { delete w.artifacts[`${RUN}/release-provenance`]; }, /release-provenance/);
   refused(t, (w) => { w.pages[`repos/${REPO}/releases`][0][0].body = `# x\n\n---\nBuilt by run: ${RUN}\nCommit: ${"d".repeat(40)}\n`; }, /footer names commit d+/);
+});
+
+test("publish_promotes_exact_tested_artifacts: a draft that is not the build the checklist was run on is refused", (t) => {
+  // Same tag, other bytes: a rebuilt draft must not inherit the PASS results of the build that was tested.
+  const result = promote(t, () => {}, { tested: sha256("the sums of the build that was actually tested\n") });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /not the build the checklist was run on/);
+  assert.deepEqual(releaseCreates(result.calls), [], "nothing is created");
+  const placeholder = promote(t, () => {}, { tested: "<sha256 of the rc draft's SHA256SUMS file>" });
+  assert.equal(placeholder.status, 1);
+  assert.match(placeholder.stderr, /Tested SHA256SUMS is not a sha256/);
 });
 
 test("publish_promotes_exact_tested_artifacts: an existing final tag or release is refused before anything else", (t) => {

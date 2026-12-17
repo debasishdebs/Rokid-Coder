@@ -1,6 +1,7 @@
 # Rokid Coder 1.0: device checklist
 
 Tested build: <rc tag>
+Tested SHA256SUMS: <sha256 of the rc draft's SHA256SUMS file>
 Final reviews: <6a execution review file>, <6b execution review file>, <6c execution review file>
 ROKID_RK_WINDOWS_VERIFIED: <yes|no>
 

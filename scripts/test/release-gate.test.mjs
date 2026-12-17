@@ -44,9 +44,10 @@ function repo({ files = {}, changes = {} } = {}) {
 }
 
 /** The real checklist, filled in as T13 leaves it: every required row PASS on rc.3. */
-function filled({ reviews = Object.values(EXEC), testedBuild = RC, edit = (row) => row } = {}) {
+function filled({ reviews = Object.values(EXEC), testedBuild = RC, testedSums = "a".repeat(64), edit = (row) => row } = {}) {
   const lines = REAL.split("\n").map((line) => {
     if (line.startsWith("Tested build:")) return `Tested build: ${testedBuild}`;
+    if (line.startsWith("Tested SHA256SUMS:")) return `Tested SHA256SUMS: ${testedSums}`;
     if (line.startsWith("Final reviews:")) return `Final reviews: ${reviews.join(", ")}`;
     if (line.startsWith("ROKID_RK_WINDOWS_VERIFIED:")) return "ROKID_RK_WINDOWS_VERIFIED: no";
     if (!line.startsWith("| ") || line.startsWith("| ID ")) return line;
@@ -149,6 +150,12 @@ test("release_gate_refuses_unless_every_required_item_passes: a code change afte
   const recheck = reviewFile("2026-11-19-plan-6c-fix-wave-recheck.md");
   const rechecked = repo({ files: { ...at(c2), [recheck]: review("c3".padEnd(40, "3")) }, changes: { [c2]: ["mobile/app/src/main/java/X.kt"] } });
   assert.deepEqual(gate({ text: filled({ reviews: [...Object.values(EXEC), recheck] }), schema: SCHEMA, rcTag: RC, repo: rechecked }), []);
+});
+
+test("release_gate_refuses_unless_every_required_item_passes: the tested bytes are recorded", () => {
+  refuses(filled({ testedSums: "<sha256 of the rc draft's SHA256SUMS file>" }), /Tested SHA256SUMS is not the sha256/);
+  refuses(filled({ testedSums: "not a digest" }), /Tested SHA256SUMS is not a sha256|neither a 64-digit sha256/);
+  refuses(filled({ testedSums: "A".repeat(64) }), /Tested SHA256SUMS/);
 });
 
 test("release_gate_refuses_unless_every_required_item_passes: the Windows launcher header", () => {
