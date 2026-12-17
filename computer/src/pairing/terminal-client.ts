@@ -51,6 +51,8 @@ export interface PairStatusEvent {
   state: string;
   code?: string;
   reason?: string;
+  /** Set only while PINNED: false until the phone confirmed it stored the credentials. */
+  committed?: boolean;
 }
 
 export interface PairingWatch {
@@ -81,6 +83,7 @@ export function watchPairStatus(configDir: string, onStatus: (status: PairStatus
             ...(typeof frame.attempt === "string" ? { attempt: frame.attempt } : {}),
             ...(typeof frame.code === "string" ? { code: frame.code } : {}),
             ...(typeof frame.reason === "string" ? { reason: frame.reason } : {}),
+            ...(typeof frame.committed === "boolean" ? { committed: frame.committed } : {}),
           });
         }
       } catch {
@@ -217,7 +220,8 @@ export function confirmInTerminal(options: TerminalPairingOptions): Promise<Term
         return;
       }
       if (state === "PINNED") {
-        finish("paired", PAIRED);
+        // The credentials are sent; the pin is provisional until the phone says it stored them. Not paired yet.
+        if (status.committed !== false) finish("paired", PAIRED);
         return;
       }
       if (state === "ABORTED") {

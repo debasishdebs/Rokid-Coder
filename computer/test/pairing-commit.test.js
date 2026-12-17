@@ -140,6 +140,28 @@ test("phone_storage_failure_aborts_and_agentd_drops_provisional", async () => {
   assert.equal(pairing.status().reason, "storage");
 });
 
+test("a_pinned_status_is_not_durable_until_the_phone_commits", async () => {
+  const dir = await tempDir();
+  const s = stores(dir);
+  const pairing = coordinator(s);
+  const { hub } = await hubFor({ ...s, pairing });
+  // The phone stores the credentials but never says so: the pin stays provisional.
+  const silent = await pairOverWss(hub, pairing, "silent-phone", { storage: "silent" });
+  assert.equal(pairing.status().state, "PINNED");
+  assert.equal(pairing.status().committed, false);
+  assert.equal(s.pins.has(silent.cert.fingerprint256), false, "nothing durable yet");
+});
+
+test("a_pinned_status_turns_durable_once_the_phone_says_it_stored_the_credentials", async () => {
+  const dir = await tempDir();
+  const s = stores(dir);
+  const pairing = coordinator(s);
+  const { hub } = await hubFor({ ...s, pairing });
+  const { cert } = await pairOverWss(hub, pairing, "committing-phone", { storage: "ok" });
+  await waitUntil(() => pairing.status()?.committed === true, "never committed");
+  assert.equal(s.pins.has(cert.fingerprint256), true);
+});
+
 test("lost_pair_committed_recovered_by_first_valid_hello", async () => {
   const dir = await tempDir();
   const s = stores(dir);
