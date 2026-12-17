@@ -110,6 +110,27 @@ test("purge_refuses_a_state_directory_that_is_the_home_or_above_it", async (t) =
   assert.equal(fs.readFileSync(keep, "utf8"), "mine");
 });
 
+test("purge_of_a_custom_state_directory_removes_only_what_is_rokid_coders", async (t) => {
+  const world = makeWorld(t);
+  await world.seed08();
+  world.cli("claude");
+  assert.equal(world.install(world.bundle("1.0.0-test.1")).status, 0);
+  // The state directory was pointed at a folder that holds the user's own files too.
+  const shared = path.join(world.home, "Documents");
+  fs.mkdirSync(path.join(shared, "tls"), { recursive: true });
+  fs.writeFileSync(path.join(shared, "tls", "agent-cert.pem"), "ours");
+  fs.writeFileSync(path.join(shared, "notes.txt"), "mine");
+  const configPath = path.join(world.home, ".nexus-agentd", "config.json");
+  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  config.rokidCoder = { ...(config.rokidCoder || {}), stateDir: shared };
+  fs.writeFileSync(configPath, JSON.stringify(config));
+  const purge = world.run(["uninstall", "--purge", "--yes"]);
+  assert.equal(purge.status, 0, purge.output);
+  assert.equal(fs.readFileSync(path.join(shared, "notes.txt"), "utf8"), "mine", "the user's file survives");
+  assert.ok(!fs.existsSync(path.join(shared, "tls")), "what is Rokid Coder's in it is gone");
+  assert.match(purge.stdout, /Left .*Documents: it also holds files that are not Rokid Coder's/);
+});
+
 test("uninstall_stops_and_stays_retryable_when_plugin_removal_fails", async (t) => {
   const world = makeWorld(t);
   await world.seed08();

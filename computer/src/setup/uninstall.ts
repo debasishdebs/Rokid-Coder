@@ -22,6 +22,12 @@ function removeIfEmpty(dir: string): void {
  * still exists), the program files and, on WSL, the bundles. State is kept,
  * unless `purge`, which needs a typed `purge` or `--yes`.
  */
+/** Directories named for Rokid Coder, which a purge removes whole. */
+const OWNED_DIR_NAMES = new Set([".nexus-agentd", ".rokid-coder"]);
+
+/** What Rokid Coder creates inside a state directory it was pointed at; only these go from any other directory. */
+const OWNED_ENTRIES = ["tls", "config.json", "settings.json", "channel", "logs", "backups", "agentd.log"];
+
 /**
  * Why `dir` must not be deleted by a purge, or undefined when it may be: the home directory, anything
  * above it, a filesystem root, or a path so shallow it cannot be a state directory of ours.
@@ -96,14 +102,23 @@ export async function uninstall(ctx: SetupContext, options: { purge: boolean; ye
   }
   // 5
   if (options.purge) {
-    for (const dir of [locations.nexusDir, locations.stateDir, path.join(programDir(ctx.home), "backups")]) {
+    const programBackups = path.join(programDir(ctx.home), "backups");
+    for (const dir of [locations.nexusDir, locations.stateDir, programBackups]) {
       const why = purgeRefusal(dir, ctx.home);
       if (why !== undefined) {
         // A state directory set to something broad (a config or environment mistake) is never wiped.
         ctx.io.write(`Left ${dir} alone: it ${why}.\n`);
         continue;
       }
-      rmSync(dir, { recursive: true, force: true });
+      if (dir === programBackups || OWNED_DIR_NAMES.has(path.basename(dir))) {
+        rmSync(dir, { recursive: true, force: true });
+        continue;
+      }
+      // A directory the config or the environment pointed at, not one named for Rokid Coder: only the entries
+      // Rokid Coder creates go, and the directory stays if anything else is in it.
+      for (const name of OWNED_ENTRIES) rmSync(path.join(dir, name), { recursive: true, force: true });
+      removeIfEmpty(dir);
+      if (existsSync(dir)) ctx.io.write(`Left ${dir}: it also holds files that are not Rokid Coder's.\n`);
     }
     rmSync(path.join(programDir(ctx.home), "setup-journal.json"), { force: true });
     removeIfEmpty(programDir(ctx.home));
