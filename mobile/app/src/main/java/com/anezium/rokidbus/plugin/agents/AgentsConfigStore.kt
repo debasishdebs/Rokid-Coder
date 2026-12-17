@@ -810,8 +810,10 @@ class AgentsConfigStore internal constructor(
     fun forgetPairing(machineId: String) {
         synchronized(STORE_LOCK) {
             val slotIsIts = slotBelongsTo(machineId)
-            forgetMachine(machineId)
+            // The credentials that dial go first: a process that dies between the two writes is left with trust
+            // records and no slot (nothing to dial), never a slot that still dials a computer already forgotten.
             if (slotIsIts) saveAgentd(null, load().agentdEnabled)
+            forgetMachine(machineId)
         }
     }
 
