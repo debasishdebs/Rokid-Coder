@@ -200,6 +200,12 @@ export function gate({ text, schema, rcTag, repo }) {
       problems.push(`${row.id} is a smoke row tested on ${row.testedOn}; it must be tested on ${rcTag}`);
       continue;
     }
+    // A result carries forward only within the version being published: an rc of another version is other code.
+    const versionOf = (tag) => /^rokid-coder-v(\d+\.\d+\.\d+)-rc\.\d+$/.exec(tag)?.[1];
+    if (RC_TAG.test(row.testedOn) && versionOf(row.testedOn) !== versionOf(rcTag)) {
+      problems.push(`${row.id} was tested on ${row.testedOn}, an rc of another version than ${rcTag}`);
+      continue;
+    }
     const tested = RC_TAG.test(row.testedOn) ? repo.commitOf(row.testedOn) : null;
     if (!tested || !repo.isAncestor(tested, rcCommit)) {
       problems.push(`${row.id} was tested on ${row.testedOn}, which is not an ancestor of ${rcTag}`);

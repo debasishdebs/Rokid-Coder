@@ -31,7 +31,9 @@ const review = (commit, verdict = "READY") => `# Execution review\n\nReviewed co
  */
 function repo({ files = {}, changes = {} } = {}) {
   const commits = { "rokid-coder-v1.0.0-rc.1": "c1".padEnd(40, "1"), "rokid-coder-v1.0.0-rc.2": "c2".padEnd(40, "2"), [RC]: "c3".padEnd(40, "3"), "rokid-coder-v1.0.0-rc.9": "c9".padEnd(40, "9") };
-  const line = [commits["rokid-coder-v1.0.0-rc.1"], commits["rokid-coder-v1.0.0-rc.2"], commits[RC]];
+  // An earlier version's rc sits on the same line: ancestry alone would carry its results forward.
+  commits["rokid-coder-v0.9.0-rc.1"] = "c0".padEnd(40, "0");
+  const line = [commits["rokid-coder-v0.9.0-rc.1"], commits["rokid-coder-v1.0.0-rc.1"], commits["rokid-coder-v1.0.0-rc.2"], commits[RC]];
   const all = { ...files };
   for (const file of Object.values(EXEC)) if (!(file in all)) all[file] = review(commits[RC], "READY");
   return {
@@ -102,6 +104,7 @@ test("release_gate_refuses_unless_every_required_item_passes: the rc lineage", (
   refuses(filled({ edit: setCell("INSTALL-MAC", 6, "rokid-coder-v1.0.0-rc.1") }), /INSTALL-MAC is a smoke row/);
   refuses(filled({ edit: setCell("SPEECH", 6, "rokid-coder-v1.0.0-rc.9") }), /SPEECH was tested on rokid-coder-v1\.0\.0-rc\.9, which is not an ancestor/);
   refuses(filled({ edit: setCell("SPEECH", 6, "") }), /SPEECH .*Tested on is blank/);
+  refuses(filled({ edit: setCell("SPEECH", 6, "rokid-coder-v0.9.0-rc.1") }), /SPEECH was tested on rokid-coder-v0\.9\.0-rc\.1, an rc of another version/);
   // A non-smoke row carried from an earlier rc of the same line stands.
   assert.deepEqual(gate({ text: filled({ edit: setCell("SPEECH", 6, "rokid-coder-v1.0.0-rc.1") }), schema: SCHEMA, rcTag: RC, repo: repo() }), []);
 });
