@@ -449,6 +449,57 @@ test("authenticated fs_list frames validate ids and return filesystem listings",
   }
 });
 
+test("a phone forgotten while its thread_start is being validated starts nothing", async () => {
+  const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "nexus-agentd-thread-start-"));
+  const sockets = [];
+  let acceptConnection;
+  const accepted = new Promise((resolve) => { acceptConnection = resolve; });
+  const server = tls.createServer(await phoneCert("phone"), (socket) => {
+    sockets.push(socket);
+    acceptConnection({ socket, lines: collectLines(socket) });
+  });
+  const port = await listen(server);
+  const starts = [];
+  const pins = pairingPins();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let checking;
+  const entered = new Promise((resolve) => { checking = resolve; });
+  const { link, store } = createLink({
+    pins,
+    // The directory check is held open, as a slow disk would, until the phone has been forgotten.
+    statDirectory: async (target, ...rest) => {
+      checking();
+      await gate;
+      return fsp.stat(target, ...rest);
+    },
+    async onThreadStart(provider, projectPath, prompt) {
+      starts.push({ provider, projectPath, prompt });
+      return { ok: true };
+    },
+  });
+
+  try {
+    link.connectToPhone({ host: "127.0.0.1", port, name: "test phone" });
+    const { socket, lines } = await accepted;
+    await lines.waitFor((frame) => frame.type === "hello");
+    socket.write('{"type":"hello_ack","v":1}\n');
+    await lines.waitFor((frame) => frame.type === "snapshot");
+
+    socket.write(`${JSON.stringify({ type: "thread_start", id: "t1", provider: "codex", path: tempDir, prompt: "go" })}\n`);
+    await entered;
+    pins.forget(phoneFingerprint);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.deepEqual(starts, [], "a forgotten phone launched a session");
+  } finally {
+    link.stop();
+    store.dispose();
+    await closeServer(server, sockets);
+    await fsp.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("authenticated thread_start frames validate and round-trip with ids echoed", async () => {
   const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "nexus-agentd-thread-start-"));
   const filePath = path.join(tempDir, "not-a-directory.txt");
