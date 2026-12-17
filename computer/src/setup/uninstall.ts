@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, realpathSync, rmSync, rmdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, rmSync, rmdirSync } from "node:fs";
 import path from "node:path";
 import { WRAPPER_NAMES } from "../wrappers";
 import { TOOLS, manifestPath, programDir, readManifest } from "./manifest";
@@ -147,7 +147,16 @@ export async function uninstall(ctx: SetupContext, options: { purge: boolean; ye
       }
       // A directory the config or the environment pointed at, not one named for Rokid Coder: only the files with
       // names of ours go (generic names such as tls or logs are never guessed at), and the directory stays.
-      for (const name of OWNED_ENTRIES) rmSync(path.join(dir, name), { recursive: true, force: true });
+      // Only a file or a link of that name: a folder called the same is the user's, whatever it holds.
+      for (const name of OWNED_ENTRIES) {
+        const entry = path.join(dir, name);
+        try {
+          const kind = lstatSync(entry);
+          if (kind.isFile() || kind.isSymbolicLink()) rmSync(entry, { force: true });
+        } catch {
+          // not there
+        }
+      }
       removeIfEmpty(dir);
       if (existsSync(dir)) ctx.io.write(`Left ${dir}: it also holds files that are not Rokid Coder's, or that Rokid Coder cannot tell from yours.\n`);
     }

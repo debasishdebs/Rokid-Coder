@@ -191,8 +191,10 @@ export function envFilePath(home: string): string {
   return path.join(programDir(home), "env");
 }
 
-export function renderEnvFile(pathValue: string): string {
-  return `# Written by rokid-setup: the PATH agentd starts the CLIs with.\nexport PATH=${shellQuote(pathValue)}\n`;
+export function renderEnvFile(pathValue: string, stateDir?: string): string {
+  // A state folder named in the environment at setup is the daemon's at login too, where that environment is gone.
+  const state = stateDir ? `export NEXUS_AGENTD_STATE_DIR=${shellQuote(stateDir)}\n` : "";
+  return `# Written by rokid-setup: the PATH agentd starts the CLIs with.\nexport PATH=${shellQuote(pathValue)}\n${state}`;
 }
 
 /** `env -i HOME=<home> PATH=<generated> <cli> --version`: what agentd will meet at login. */
@@ -220,7 +222,7 @@ export interface DaemonEnvResult {
 export async function writeDaemonEnv(options: ResolveOptions): Promise<DaemonEnvResult> {
   const resolved = await resolveAll(options);
   const pathValue = daemonPath(resolved);
-  writePrivateFile(envFilePath(options.home), renderEnvFile(pathValue));
+  writePrivateFile(envFilePath(options.home), renderEnvFile(pathValue, options.env.NEXUS_AGENTD_STATE_DIR || undefined));
   const warnings: string[] = [];
   for (const cli of Object.values(resolved)) {
     if (!cli) continue;

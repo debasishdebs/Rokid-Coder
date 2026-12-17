@@ -731,8 +731,28 @@ export async function rollback(ctx: SetupContext): Promise<number> {
     const prior = previous.pluginSources?.[tool];
     if (cli && prior) plan.plugins[tool] = { cliPath: cli.path, prior, path: pluginPath };
   }
+  // The snapshot holds the phones as they were before the upgrade: one forgotten since must not come back trusted.
+  const pinsFile = path.join(locations.stateDir, "tls", "phone-pins.json");
+  let pinsBefore: string[] | undefined;
+  if (previous.manifest) {
+    try {
+      pinsBefore = new PinStore(pinsFile).list();
+    } catch {
+      pinsBefore = undefined;
+    }
+  }
   const problems = await runRestore(ctx, plan);
   for (const problem of problems) ctx.io.write(`  ${problem}\n`);
+  if (problems.length === 0) {
+    if (pinsBefore) {
+      const restored = new PinStore(pinsFile);
+      for (const fingerprint of restored.list()) {
+        if (!pinsBefore.includes(fingerprint)) restored.forget(fingerprint);
+      }
+    } else {
+      ctx.io.write("Your phones are paired as they were before the upgrade. If you forgot one since, forget it again: agentd phones forget.\n");
+    }
+  }
   if (problems.length > 0) {
     // The manifest still names this install and its previous, so running rollback again retries every restore.
     ctx.io.write(`The rollback to ${plan.label} did not finish. Fix the problems above, then run rokid-setup rollback again.\n`);

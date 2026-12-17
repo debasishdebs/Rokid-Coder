@@ -306,6 +306,22 @@ test("snapshot_taken_only_after_quiesce", async (t) => {
   assert.equal(fs.readFileSync(path.join(snapshot, "files", "state", "agent-writes.txt"), "utf8"), afterStop);
 });
 
+test("rollback_does_not_bring_back_a_phone_forgotten_since_the_upgrade", async (t) => {
+  const { PinStore } = require("../dist/tls.js");
+  const { world } = await on080(t);
+  assert.equal(world.install(world.bundle("1.0.0-test.1"), CONSENT).status, 0);
+  const pinsFile = path.join(world.home, ".rokid-coder", "tls", "phone-pins.json");
+  const [fingerprint] = new PinStore(pinsFile).list();
+  assert.ok(fingerprint, "the 0.8.0 pairing came along");
+  const upgrade = world.install(world.bundle("1.0.0-test.2"), CONSENT);
+  assert.equal(upgrade.status, 0, upgrade.output);
+  // The wearer forgets the phone on the upgraded install.
+  new PinStore(pinsFile).forget(fingerprint);
+  const rolledBack = world.run(["rollback"]);
+  assert.equal(rolledBack.status, 0, rolledBack.output);
+  assert.equal(new PinStore(pinsFile).has(fingerprint), false, "the forgotten phone is not trusted again");
+});
+
 test("rerun_after_crash_completes_open_journal_undo", async (t) => {
   const { world, before, legacy } = await on080(t);
   const bundle = world.bundle("1.0.0-test.1");

@@ -620,11 +620,11 @@ export class CodexMonitor {
       };
       await this.request<TurnStartResponse>("turn/start", params as unknown as Record<string, unknown>);
       this.dropAppliedPending(threadId);
-      this.options.logger.info("codex_followup", { msgId, route: "turn_start" });
+      this.options.logger.info("codex_followup", { route: "turn_start" });
       return "started";
     }
     await (this.options.runCodex ?? runCodexBinary)(codexQueueArgs(threadId, text));
-    this.options.logger.info("codex_followup", { msgId, route: "queue" });
+    this.options.logger.info("codex_followup", { route: "queue" });
     return "queued";
   }
 

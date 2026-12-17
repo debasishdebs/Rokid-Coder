@@ -360,7 +360,9 @@ internal class SasResponder(
     private fun onCredentials(json: JSONObject) {
         if (state != AttemptState.PINNED) return abort("out_of_order")
         val record = PairingRecord.fromCredentials(json, agentdFp, attempt) ?: return abort("out_of_order")
-        // The same frame again (a resend) is the same record: writing it again changes nothing.
+        // The same frame again (a resend) is the same record: writing it again changes nothing. Different
+        // credentials for an attempt that already stored some are a second record for one confirmation: refused.
+        if (stored != null && stored != record) return abort("out_of_order")
         if (stored != record) {
             if (!store(record)) return abort("storage")
             stored = record

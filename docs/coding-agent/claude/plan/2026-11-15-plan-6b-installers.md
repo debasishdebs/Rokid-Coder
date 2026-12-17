@@ -924,3 +924,9 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - A failed plugin upgrade still commits the install, with the plugin named as not installed and the exact command to run: the daemon, the state and the phone pairing are not lost, and `rokid-setup plugins sync` repairs it.
 - The Codex rollback fallback compares plugin versions only; every release bumps the plugin version, so equal versions mean equal bytes in released builds. Setup does not announce it.
 - Recorded plugin CLI fixtures cover install and upgrade; list responses are modelled, and the device rows INSTALL-MAC and UPGRADE-MAC run the real CLIs.
+
+**Seventh rehearsal review (rc.29 commit f0bfcd14), fixed:** rollback to a 1.x install forgets again a phone forgotten since the upgrade (rollback to 0.8.0 says to forget it again: its pin file is not read by this version); a linked state folder is backed up with its errors surfaced and restored without what the replacement added; a stale setup lock is removed only if it still names the dead process, and `plugins` and `cli-installed` take the lock; purge removes only a file or link carrying our name, never a folder; the daemon's env file carries `NEXUS_AGENTD_STATE_DIR` to the login start; `applied-ids.json` is state in a shared folder.
+
+**Accepted, with the reason:**
+- A typed `y` for a code the person has not compared: the phone must still confirm, and a line is only ever the answer to the prompt on screen when it is processed.
+- The macOS installer workflow asserts the Claude plugin outcome; the unit tests check both CLIs' forwarder bytes, and the device rows run the real CLIs.
