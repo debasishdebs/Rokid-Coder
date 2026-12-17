@@ -670,3 +670,29 @@ test("a_plugin_that_cannot_be_reinstalled_is_named_in_the_final_output_and_setup
   assert.equal(world.manifest().version, "1.0.0-test.2", "setup's other work was committed");
   assert.equal(world.manifest().plugins.claude.status, "failed");
 });
+
+test("recovery_does_not_start_the_previous_agentd_when_the_program_files_could_not_be_restored", async () => {
+  const { runRestore } = require("../dist/setup/orchestrator.js");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "restore-"));
+  try {
+    // The wrapper cannot be written: its parent is a file.
+    const blocker = path.join(dir, "blocker");
+    fs.writeFileSync(blocker, "x");
+    const started = [];
+    const ctx = {
+      home: dir,
+      env: {},
+      io: { write() {}, note() {}, interactive: false, readLine: async () => undefined },
+      now: () => new Date(),
+      timeoutMs: 100,
+      platform: { installAutostart: async (manifest) => { started.push(manifest); return "running"; } },
+    };
+    const plan = { wrappers: { [path.join(blocker, "agentd")]: "#!/bin/sh\n" }, start: { manifest: { version: "1.0.0-test.1" } }, ports: [], label: "x" };
+    const problems = await runRestore(ctx, plan);
+    assert.deepEqual(started, [], "the previous agentd was not started on wrappers that still point at the replacement");
+    assert.ok(problems.some((p) => /program files/.test(p)), problems.join("\n"));
+    assert.ok(problems.some((p) => /was not started/.test(p)), problems.join("\n"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
