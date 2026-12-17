@@ -902,3 +902,11 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - Commit-gap recovery drops an older `previous` entry of the manifest: `rokid-setup rollback` then returns one step, not two.
 - A Codex rollback with an unreadable hook compare leaves a same-version forwarder; setup says so.
 - The certificate fingerprint appears in the pair output of `agentd pair`, as it always did; it is a public value (the SAS code is what is compared).
+
+**Fourth rehearsal review (rc.26 commit 760f4985), fixed:** one setup at a time per user (a lock a second run refuses on); in a state folder not named for Rokid Coder only agentd's own names are snapshotted and restored.
+
+**Accepted or deferred to 1.0.1, with the reason:**
+- Retrying after a crash that journaled the legacy retirement but did not stop the loaded job reports launchd's refusal and finishes on the run after; nothing is lost.
+- A same-version repair run replaces the manifest's `previous` with the same version: `rokid-setup rollback` then restores the repaired install's own snapshot.
+- A custom state folder's `tls` folder (pins, key, steering secret) stays after a purge, because it cannot be told from the user's own: the purge prints that the folder was left and the secrets are listed in the uninstall guide.
+- A Codex rollback that cannot read the installed hook compares versions only; setup says the forwarder was kept.

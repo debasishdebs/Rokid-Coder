@@ -209,3 +209,29 @@ test("purge_refuses_an_alias_of_the_home_directory_that_differs_only_in_case_or_
     assert.match(purgeRefusal(world.home.toUpperCase(), world.home), /home directory/);
   }
 });
+
+test("a_second_setup_refuses_while_the_first_is_running_and_takes_over_a_stale_lock", async () => {
+  const { acquireSetupLock } = require("../dist/setup/setup-lock.js");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "lock-home-"));
+  try {
+    const release = acquireSetupLock(home);
+    // The same process counts as "running" only for another pid: simulate another process by a live child.
+    const { spawnSync } = require("node:child_process");
+    const second = spawnSync(process.execPath, ["-e", `
+      const { acquireSetupLock } = require(${JSON.stringify(require.resolve("../dist/setup/setup-lock.js"))});
+      try { acquireSetupLock(${JSON.stringify(home)}); console.log("acquired"); } catch (e) { console.log("refused: " + e.message); }
+    `], { encoding: "utf8" });
+    assert.match(second.stdout, /refused: Another Rokid Coder setup is already running/);
+    release();
+    const third = spawnSync(process.execPath, ["-e", `
+      const { acquireSetupLock } = require(${JSON.stringify(require.resolve("../dist/setup/setup-lock.js"))});
+      acquireSetupLock(${JSON.stringify(home)}); console.log("acquired");
+    `], { encoding: "utf8" });
+    assert.match(third.stdout, /acquired/, "a lock whose process has exited is stale and taken over");
+    // third exited without releasing: the next run must take it over.
+    const again = acquireSetupLock(home);
+    again();
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

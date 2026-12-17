@@ -693,8 +693,8 @@ export class WsHub {
       return;
     }
     const state = this.clients.get(socket);
-    // The wearer may have left the conversation while the tail was being read.
-    if (!state?.authenticated || state.openSessionId !== sessionId) {
+    // The wearer may have left the conversation while the tail was being read, or the phone been forgotten.
+    if (!state?.authenticated || state.openSessionId !== sessionId || (state.steerDigest !== undefined && !this.isTrusted(state))) {
       return;
     }
     this.send(socket, {

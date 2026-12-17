@@ -624,7 +624,7 @@ export class PhoneV2 {
     };
     let outcome: Outcome;
     try {
-      outcome = await this.apply(frame, msgId, record);
+      outcome = await this.apply(frame, msgId, record, channel);
     } catch (error) {
       if (error instanceof StorageError) {
         outcome = fail("storage");
@@ -653,12 +653,12 @@ export class PhoneV2 {
     );
   }
 
-  private apply(frame: Record<string, unknown>, msgId: string, record: () => void): Outcome | Promise<Outcome> {
+  private apply(frame: Record<string, unknown>, msgId: string, record: () => void, channel: PhoneChannel): Outcome | Promise<Outcome> {
     switch (frame.type) {
       case "alert_action":
         return this.alertAction(frame, record);
       case "followup":
-        return this.followup(frame, msgId, record);
+        return this.followup(frame, msgId, record, channel);
       case "question_answer":
         return this.questionAnswer(frame, msgId, record);
       case "mode_set":
@@ -718,7 +718,7 @@ export class PhoneV2 {
       : fail("no_longer_pending");
   }
 
-  private async followup(frame: Record<string, unknown>, msgId: string, record: () => void): Promise<Outcome> {
+  private async followup(frame: Record<string, unknown>, msgId: string, record: () => void, channel: PhoneChannel): Promise<Outcome> {
     const target = this.target(frame.sessionKey);
     if ("ok" in target) {
       return target;
@@ -731,7 +731,8 @@ export class PhoneV2 {
       // Held: the Stop hook takes it, as in plugin mode. Idle past the wait
       // limit: the launcher types it. Busy: it waits for one of the two.
       record();
-      return this.deps.launcher.followup(target.key, text, () => this.deliverHeld(target.id, text, msgId));
+      // A reply waiting in line is the phone's own: it goes only while that phone's link is still trusted.
+      return this.deps.launcher.followup(target.key, text, () => this.deliverHeld(target.id, text, msgId), () => channel.trusted);
     }
     if (target.provider === "claude") {
       const wait = this.deps.stopWait.state(target.id);

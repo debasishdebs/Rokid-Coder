@@ -1,7 +1,7 @@
 import { REPLAY_GAP_MS, type LaptopInput } from "./laptop-input";
 import type { CommandError, TypeCommand } from "./launcher-hub";
 import { OutputScanner } from "./output-scanner";
-import { bgReplyText, pasteText } from "./paste-text";
+import { bgReplyText, looksLikeCommand, pasteText } from "./paste-text";
 import type { PtyChild } from "./pty";
 import {
   describeShape,
@@ -325,7 +325,8 @@ export class Typist {
       case "text":
         // Every reply is pasted, looked for on the input line and only then entered, so it must be
         // one Claude echoes whole, and there must be a screen to look at.
-        return this.options.bg !== undefined && bgReplyText(cmd.text) !== undefined;
+        // The typist is the last gate: whatever route sent it, text that would run as a command is never typed.
+        return this.options.bg !== undefined && bgReplyText(cmd.text) !== undefined && !looksLikeCommand(cmd.text ?? "");
       default:
         return false;
     }
@@ -725,13 +726,12 @@ export class Typist {
       if (now - active.seenAt >= BG_STABLE_MS) {
         active.seenAt = undefined;
         active.look = seen;
-        if (active.cmd.bgReply) {
+        // Every reply asks agentd again right before its Enter: an approval, a question or a dialog it knows of
+        // may have opened since the paste, and the screen alone can be a redraw behind.
+        if (this.bgStillShows(active)) {
           active.phase = "bg_ask_enter";
           active.deadline = now + BG_VERDICT_MS;
           this.options.bg?.askWrite(active.cmd.cmdId, "enter");
-        } else if (this.bgStillShows(active)) {
-          this.check("post", active, "ok", seen);
-          this.bgEnter(active);
         } else {
           this.check("post", active, "refused", seen);
           this.bgAbort(active, "not_sent");

@@ -580,3 +580,12 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - The emulator speech test leaves cancel, injected error and service-type checks to the hardware rows SPEECH and BOOT-VOICE, as amended.
 - Upstream validation's plugin step is `continue-on-error`; the sync report may then read a failed plugin suite as success: development tooling, and the PR is reviewed by the owner.
 - T10's hosted rehearsal records (run links of the clean and conflicting syncs and the refused publish) are added to the evidence after the owner's runs.
+
+**Fourth rehearsal review (rc.26 commit 760f4985), fixed:** a glasses pairing code is confirmable only after it has been on the card for 1.5 s; every reply asks agentd right before its Enter (refused once an approval, question or dialog opened after the paste); the command guard looks at the sanitised text and the typist applies it again.
+
+**Accepted or deferred to 1.0.1, with the reason:**
+- Replies over 600 characters or with line breaks are refused on Screen (they cannot be checked whole on screen): the phone says so; the Official channel carries them.
+- "Finishing the secure link" has no Cancel of its own; leaving the step and coming back restarts it, and the window ends after two minutes.
+- The denied-microphone notification opens the app, where Settings, Permissions grants it.
+- The release gate's rename handling and the digest in the docs scanner are covered by the evidence-commit procedure: the owner's evidence commit changes the checklist and review files only.
+- The device checklist's Mac install row says Open Anyway on macOS 15, and SPEECH and BOOT-VOICE add an intervening cancel and a denied-recognizer attempt by hand.

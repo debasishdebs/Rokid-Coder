@@ -189,6 +189,10 @@ class SasPairingTest {
         assertFalse(card.confirm())
         assertFalse(replacement.types().contains("sas_confirm"))
         card.card()
+        // A tap in the first moments of a new code may be aimed at what was on screen before it.
+        assertFalse(card.confirm())
+        now += 2_000L
+        card.card()
         assertTrue(card.confirm())
         assertEquals("sas_confirm", replacement.sent.last().getString("type"))
 
@@ -202,6 +206,8 @@ class SasPairingTest {
         unseenCard.deliveryFailed()
         assertFalse(unseenCard.confirm())
         assertFalse(unseen.types().contains("sas_confirm"))
+        unseenCard.card()
+        now += 2_000L
         unseenCard.card()
         assertTrue(unseenCard.confirm())
     }
@@ -477,6 +483,7 @@ class SasPairingTest {
         val card = card(attempts)
         card.start()
         assertTrue(card.card().title.contains(code.take(3)))
+        now += 2_000L
         assertTrue(card.confirm())
         assertEquals("sas_confirm", session.sent.last().getString("type"))
         assertTrue(session.sent.last().getBoolean("ok"))

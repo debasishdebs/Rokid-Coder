@@ -100,6 +100,40 @@ test("other_modes_and_anything_agentd_knows_of_keep_the_file_rule", () => {
   assert.equal(other.router.followupState(KEY), "unavailable");
 });
 
+test("an_idle_replys_enter_is_refused_once_an_approval_or_question_opened_after_its_paste", async () => {
+  const allowed = setup({ mode: "auto", status: "idle", report: "empty" });
+  const a = allowed.router.followup(KEY, "go", () => ({ ok: false, error: "not_held" }));
+  await until(() => allowed.port.pending, 2000, "the command");
+  allowed.port.wrote();
+  assert.equal(allowed.port.check("enter"), true, "nothing pending: agentd says yes");
+  allowed.port.settle({ ok: true });
+  await a;
+
+  const blocked = setup({ mode: "auto", status: "idle", report: "empty" });
+  const b = blocked.router.followup(KEY, "go", () => ({ ok: false, error: "not_held" }));
+  await until(() => blocked.port.pending, 2000, "the command");
+  blocked.port.wrote();
+  blocked.router.onBlocked(KEY); // an approval opened between the paste and the Enter
+  assert.equal(blocked.port.check("enter"), false, "agentd refuses the Enter");
+  blocked.port.settle({ ok: false, error: "not_sent" });
+  await b;
+});
+
+test("a_reply_waiting_in_line_is_dropped_unsent_when_its_phone_is_no_longer_trusted", async () => {
+  const t = setup({ mode: "auto", status: "idle", report: "empty" });
+  const none = () => ({ ok: false, error: "not_held" });
+  const first = t.router.followup(KEY, "first", none);
+  await until(() => t.port.pending, 2000, "the first command");
+  let trusted = true;
+  const second = t.router.followup(KEY, "second", none, () => trusted);
+  trusted = false; // the phone was forgotten while its reply waited behind the first
+  t.port.settle({ ok: true });
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await second, { ok: false, error: "phone_gone" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(t.port.sent.map((s) => s.text), ["first"], "the forgotten phone's reply was never typed");
+});
+
 test("the_screens_word_does_not_type_while_claude_is_busy_unless_the_phones_switch_is_on", async () => {
   for (const status of ["busy", "shell"]) {
     const off = setup({ mode: "auto", status, report: "empty", bg: false });

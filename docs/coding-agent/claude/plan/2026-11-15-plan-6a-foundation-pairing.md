@@ -371,3 +371,11 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - "Stop hub" in the release notes stops the phone's hub, not the glasses helpers of the other shell; the notes tell the wearer to stop the other app, and the glasses helpers are the same files either way.
 - The upstream-sync workflow can replace a same-day sync branch before its suites run: it is development tooling, not shipped, and the PR it opens is reviewed by the owner.
 - The identity lint covers upstream IDs only; Rokid Coder's own IDs are fixed by the signing config and the CI bundle check.
+
+**Fourth rehearsal review (rc.26 commit 760f4985), fixed:** a reply queued behind others is dropped unsent when its phone is no longer trusted; a phone forgotten while a conversation or listing was read gets neither; the log keeps only the size of a peer's `hello_reject` reason.
+
+**Accepted or deferred to 1.0.1, with the reason:**
+- Forgetting a Mac on Android keeps the phone's TLS certificate, so a Mac that still pins it skips the code until the phone is forgotten there too: forget it on both ends; the Add a computer screen says so.
+- The Android wss responder has no deadline of its own after it consumed the window; the computer's 2-minute window and the commit timeout end the attempt.
+- The SPP preservation gate lists the files it hashes; four unchanged upstream files are not in it. They match upstream at this commit.
+- `agentd pair` prints the certificate fingerprint, which is public and is not what pairs; the code compared on both screens is.

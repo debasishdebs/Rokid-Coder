@@ -12,6 +12,8 @@ async function withBoundRk(dir, extra, body) {
   const { env, sessionsDir, configDir } = await rkEnv(dir, { FAKE_PIDFILE: path.join(dir, "pids.json"), ...extra });
   const registry = new AttachRegistry({ file: path.join(configDir, "attached.json"), logger: silentLogger });
   const hub = new LauncherHub({ configDir, claudeSessionsDir: sessionsDir, logger: silentLogger, registry });
+  // Nothing is pending in these end-to-end runs: agentd says yes to the Enter of an ordinary reply.
+  hub.onWriteCheck((key, cmdId, phase) => phase === "enter");
   await hub.start();
   let run;
   let pids;

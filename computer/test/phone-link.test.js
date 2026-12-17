@@ -449,6 +449,47 @@ test("authenticated fs_list frames validate ids and return filesystem listings",
   }
 });
 
+test("a phone forgotten while a conversation is being read gets no detail frame", async () => {
+  const sockets = [];
+  let acceptConnection;
+  const accepted = new Promise((resolve) => { acceptConnection = resolve; });
+  const server = tls.createServer(await phoneCert("phone"), (socket) => {
+    sockets.push(socket);
+    acceptConnection({ socket, lines: collectLines(socket) });
+  });
+  const port = await listen(server);
+  const pins = pairingPins();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let reading;
+  const entered = new Promise((resolve) => { reading = resolve; });
+  const { link, store } = createLink({
+    pins,
+    detailProvider: async () => {
+      reading();
+      await gate;
+      return [];
+    },
+  });
+  try {
+    link.connectToPhone({ host: "127.0.0.1", port, name: "test phone" });
+    const { socket, lines } = await accepted;
+    await lines.waitFor((frame) => frame.type === "hello");
+    socket.write('{"type":"hello_ack","v":1}\n');
+    await lines.waitFor((frame) => frame.type === "snapshot");
+    socket.write('{"type":"detail_open","sessionId":"s1"}\n');
+    await entered;
+    pins.forget(phoneFingerprint);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(lines.some((frame) => frame.type === "detail"), false, "a forgotten phone received the conversation");
+  } finally {
+    link.stop();
+    store.dispose();
+    await closeServer(server, sockets);
+  }
+});
+
 test("a phone forgotten while its thread_start is being validated starts nothing", async () => {
   const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "nexus-agentd-thread-start-"));
   const sockets = [];
@@ -754,7 +795,9 @@ test("hello rejection prints actionable guidance once and backs off for 60 secon
     const unknownLog = logs.entries.find(
       (entry) => entry.event === "phone_link_reject_unknown_reason",
     );
-    assert.equal(unknownLog.meta.reason, "future_reason");
+    // Peer text is not logged (it could echo a secret just sent to it): only its size is.
+    assert.equal(unknownLog.meta.reason, undefined);
+    assert.equal(unknownLog.meta.reasonLength, "future_reason".length);
 
     link.connectToPhone(announcement);
     await new Promise((resolve) => setTimeout(resolve, 30));

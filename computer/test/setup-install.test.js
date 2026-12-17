@@ -102,9 +102,12 @@ test("custom_state_dir_from_0_8_0_config_is_honoured", async (t) => {
       fs.writeFileSync(file, JSON.stringify(config));
     },
   });
+  // The custom folder also holds the user's own file, which setup must neither snapshot nor restore over.
+  fs.writeFileSync(path.join(custom(world), "my-notes.txt"), "mine");
   const run = world.install(world.bundle("1.0.0-test.1"), CONSENT);
   assert.equal(run.status, 0, run.output);
   const inventory = JSON.parse(fs.readFileSync(path.join(world.manifest().previous.snapshot, "inventory.json"), "utf8"));
+  assert.ok(!inventory.paths.some((p) => p.rel === "my-notes.txt"), "a file that is not Rokid Coder's is not in the snapshot");
   assert.equal(inventory.roots.state, custom(world));
   assert.ok(inventory.paths.some((p) => p.root === "state" && p.rel === path.join("tls", "phone-pins.json")));
   assert.ok(!fs.existsSync(path.join(world.home, ".rokid-coder", "tls")), "nothing moved into the default dir");
