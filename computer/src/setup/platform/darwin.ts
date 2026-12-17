@@ -187,6 +187,10 @@ export class DarwinPlatform implements PlatformHooks {
 
   private async listeners(ports: number[]): Promise<Array<{ pid: number; port: number }>> {
     const result = await this.run(LSOF, ["-nP", `-iTCP:${ports.join(",")}`, "-sTCP:LISTEN", "-Fpn"]);
+    // lsof exits 1 with nothing to say when no one listens; any other failure is not "free": setup stops here.
+    if (result.code !== 0 && (result.code > 1 || result.stderr.trim() !== "")) {
+      throw new Error(`lsof could not tell who holds the ports (${result.stderr.trim() || `exit ${result.code}`})`);
+    }
     const found: Array<{ pid: number; port: number }> = [];
     let pid: number | undefined;
     for (const line of result.stdout.split("\n")) {
