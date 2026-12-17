@@ -795,7 +795,9 @@ test("hello rejection prints actionable guidance once and backs off for 60 secon
     const unknownLog = logs.entries.find(
       (entry) => entry.event === "phone_link_reject_unknown_reason",
     );
-    assert.equal(unknownLog.meta.reason, "future_reason");
+    // Peer text is not logged (it could echo a secret just sent to it): only its size is.
+    assert.equal(unknownLog.meta.reason, undefined);
+    assert.equal(unknownLog.meta.reasonLength, "future_reason".length);
 
     link.connectToPhone(announcement);
     await new Promise((resolve) => setTimeout(resolve, 30));

@@ -1119,8 +1119,9 @@ export class PhoneLink {
 
     if (!previous || previous.reportedReason !== reportedReason) {
       if (rawReason !== "unknown_machine" && rawReason !== "bad_token") {
+        // Peer text is never logged: it could echo back something agentd just sent it. Its size is enough.
         this.options.logger.warn("phone_link_reject_unknown_reason", {
-          reason: rawReason,
+          reasonLength: typeof rawReason === "string" ? rawReason.length : 0,
           target: this.connectedTo,
         });
       }
