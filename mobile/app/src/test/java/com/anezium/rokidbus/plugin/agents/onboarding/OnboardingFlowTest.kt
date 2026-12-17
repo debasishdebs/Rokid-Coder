@@ -139,9 +139,9 @@ class OnboardingFlowTest {
     fun finish_on_computer_shows_link_and_unsigned_installer_hint_per_os() {
         assertEquals("Finish on your computer", OnboardingCopy.FINISH_TITLE)
         assertEquals("https://github.com/debasishdebs/Rokid-Coder/releases/latest", OnboardingCopy.DOWNLOAD_URL)
-        assertEquals("right-click → Open", OnboardingCopy.installerHint(ComputerOs.MAC_OS).single())
+        assertEquals("System Settings → Privacy & Security → Open Anyway", OnboardingCopy.installerHint(ComputerOs.MAC_OS).single())
         assertEquals(
-            listOf("More info → Run anyway", "Windows needs WSL 2 — the installer checks it for you"),
+            listOf("Windows is not supported in Rokid Coder 1.0 yet: use a Mac for now"),
             OnboardingCopy.installerHint(ComputerOs.WINDOWS),
         )
         assertEquals("Time's up — tap to try again", OnboardingCopy.TIMES_UP)
@@ -158,9 +158,9 @@ class OnboardingFlowTest {
         val buttons = texts.map(String::lowercase)
         assertTrue("$texts", buttons.containsAll(listOf("copy", "share", "macos", "windows")))
         assertTrue(texts.contains(OnboardingCopy.READY_TO_PAIR))
-        assertTrue(texts.contains("right-click → Open"))
+        assertTrue(texts.contains("System Settings → Privacy & Security → Open Anyway"))
         activity.clickText("Windows")
-        assertTrue(activity.visibleTexts().contains("More info → Run anyway"))
+        assertTrue(activity.visibleTexts().contains("Windows is not supported in Rokid Coder 1.0 yet: use a Mac for now"))
         assertNotNull(activity)
     }
 }

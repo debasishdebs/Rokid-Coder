@@ -127,10 +127,12 @@ cat > "$stage/dmg/README.txt" <<EOF
 Rokid Coder $version for macOS ($arch)
 
 1. Open $name.pkg and follow the installer. Setup then opens in Terminal.
+   The first time, macOS blocks an installer that is not signed by Apple: open
+   System Settings, Privacy & Security, scroll to Security and click Open Anyway.
 2. If setup did not open (you installed from the command line, or you are not
    the user who was logged in), double-click "Rokid Coder Setup".
-   If macOS says it can't be opened, right-click it (or Control-click), choose
-   Open, then choose Open again.
+   If macOS says it can't be opened, open System Settings, Privacy & Security,
+   scroll to Security and click Open Anyway next to the message about it.
 
 To remove Rokid Coder for yourself, run uninstall.sh in Terminal. Add --purge
 to delete your pairings and settings too, and --system to remove the package.
