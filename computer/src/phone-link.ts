@@ -374,6 +374,11 @@ export class PhoneLink {
     }
   }
 
+  /** A link that came up trusted and no longer is: forgotten, or its secret rotated, and not yet dropped. */
+  private get revoked(): boolean {
+    return this.linkTrusted && !this.trusted;
+  }
+
   /** Drops a live link whose phone has been removed from the trusted set. */
   private recheckTrust(): void {
     if (this.linkTrusted && !this.trusted && this.socket && !this.socket.destroyed) {
@@ -1199,7 +1204,8 @@ export class PhoneLink {
       sessionId: sessionId.slice(0, 8),
       messages: messages.length,
     });
-    if (this.openSessionId !== sessionId) {
+    // A phone forgotten while the messages were read gets none of them, before the watcher drops its link.
+    if (this.openSessionId !== sessionId || this.revoked) {
       return;
     }
     const session = this.options.store.get(sessionId) ?? null;
@@ -1290,7 +1296,7 @@ export class PhoneLink {
         error: "Unable to list directory",
       };
     }
-    if (this.socket !== socket || socket.destroyed || !this.authenticated) {
+    if (this.socket !== socket || socket.destroyed || !this.authenticated || this.revoked) {
       return;
     }
     this.send({ type: "fs_listing", id, ...listing });
