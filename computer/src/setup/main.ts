@@ -118,7 +118,7 @@ function bindingRecord(binding: string, taskXml: string): BindingRecord {
   };
 }
 
-function makeIo(home: string, options: { log: boolean; toStderr: boolean }): SetupIo & { close(): void } {
+function makeIo(home: string, options: { log: boolean; toStderr: boolean }): SetupIo & { close(): void; release(): void } {
   const logDir = path.join(programDir(home), "logs");
   const log = (text: string): void => {
     if (!options.log) return;
@@ -142,6 +142,11 @@ function makeIo(home: string, options: { log: boolean; toStderr: boolean }): Set
       return reader.next();
     },
     close: () => reader?.close(),
+    // A child that inherits the terminal reads it itself: setup's reader lets go of stdin until it asks again.
+    release: () => {
+      reader?.close();
+      reader = undefined;
+    },
   };
 }
 
@@ -234,7 +239,10 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
       health: isTestMode(env) && "health" in platform
         ? () => (platform as { health(): Promise<Health | undefined> }).health()
         : () => agentdHealth(home, env),
-      runPair: (bundleDir) => runAgentdPair(bundleDir, env),
+      runPair: (bundleDir) => {
+        io.release();
+        return runAgentdPair(bundleDir, env);
+      },
       now: () => new Date(),
       timeoutMs: testNumber(env, "ROKID_SETUP_TIMEOUT_MS") ?? 20_000,
       failAt: testNumber(env, "ROKID_SETUP_FAIL_AT"),

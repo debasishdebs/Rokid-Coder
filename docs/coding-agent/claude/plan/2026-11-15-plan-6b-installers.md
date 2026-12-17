@@ -889,3 +889,16 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - A recovery retried after a partial plugin-restore failure could restore state under a running previous daemon: it needs two failures in a row; the journal stays open and the next run says so.
 - A Codex rollback that cannot compare the restored hook bytes leaves a same-version forwarder: harmless, it is the same file.
 - Legacy `install-hooks` entries that survive a skipped migration can still run the old checkout's forwarder: only for a computer that ran 0.8.0's `install-hooks` and skipped the offered migration; setup says how to remove them.
+
+**Third rehearsal review (rc.25 commit 44956229), fixed:**
+- Setup's line reader lets go of stdin before `agentd pair`, so the laptop's `y` reaches it.
+- Purge removes only files that carry Rokid Coder's names from a directory it did not name itself, and compares real paths (links, case on macOS).
+- Recovery starts the previous agentd only when its program files were restored as well as its state.
+- The macOS package refuses macOS 13 and 14.
+
+**Accepted or deferred to 1.0.1, with the reason:**
+- A crash after the journal records the legacy retirement but before the legacy job is stopped makes recovery bootstrap the loaded job again: launchd refuses it, the error is printed, and the next run finishes; no state is lost.
+- A snapshot copy of a relative symlink can lose its target when validating the config: the validation then checks a generated config; the live state is untouched. Absolute links are covered.
+- Commit-gap recovery drops an older `previous` entry of the manifest: `rokid-setup rollback` then returns one step, not two.
+- A Codex rollback with an unreadable hook compare leaves a same-version forwarder; setup says so.
+- The certificate fingerprint appears in the pair output of `agentd pair`, as it always did; it is a public value (the SAS code is what is compared).

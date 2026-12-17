@@ -101,6 +101,14 @@ internal class GlassesPairingCard(
     /** A brief's title holds 32 characters: a long computer name is cut so the check mark survives. */
     private fun String.fitBrief(): String = if (length > BRIEF_NAME_CHARS) take(BRIEF_NAME_CHARS - 1) + "…" else this
 
+    /**
+     * The card was not delivered to the glasses: whatever code it carried was never seen, so a tap on
+     * what the glasses still show must not confirm it. The next successful draw makes it confirmable.
+     */
+    fun deliveryFailed() {
+        shown.render(null)
+    }
+
     fun card(): NexusCard {
         shown.render(attempts.state.value)?.let { code ->
             return BoardCards.card(

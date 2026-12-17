@@ -275,7 +275,7 @@ export async function runRestore(ctx: SetupContext, plan: RestorePlan): Promise<
     stateRestored = stopped && (await attempt("restoring the advertised endpoint", () => restoreAdvertiseBytes(file, previous))) && stateRestored;
   }
   // 3
-  await attempt("restoring the program files", () => {
+  const programRestored = await attempt("restoring the program files", () => {
     for (const [file, content] of Object.entries(plan.wrappers ?? {})) {
       if (content === null) {
         rmSync(file, { force: true });
@@ -309,7 +309,7 @@ export async function runRestore(ctx: SetupContext, plan: RestorePlan): Promise<
     await attempt("restoring the old autostart", () => ctx.platform.restoreLegacyAutostart(legacy));
   }
   // 6
-  if (plan.start && stopped && stateRestored) {
+  if (plan.start && stopped && stateRestored && programRestored) {
     const start = plan.start;
     await attempt("starting the previous agentd", async () => {
       if ("manifest" in start) {
@@ -327,7 +327,7 @@ export async function runRestore(ctx: SetupContext, plan: RestorePlan): Promise<
       }
     });
   } else if (plan.start) {
-    problems.push("the previous agentd was not started, because the state could not be put back first");
+    problems.push("the previous agentd was not started, because its state or program files could not be put back first");
   }
   return problems;
 }
