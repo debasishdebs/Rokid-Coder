@@ -1,4 +1,4 @@
-import { closeSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
 import path from "node:path";
 import { SetupError } from "./orchestrator";
 
@@ -30,6 +30,10 @@ export function acquireSetupLock(home: string): () => void {
       const pid = Number.parseInt(readFileSync(file, "utf8").trim(), 10);
       if (Number.isInteger(pid) && pid !== process.pid && alive(pid)) {
         throw new SetupError(`Another Rokid Coder setup is already running (pid ${pid}). Finish or close it, then run this again.`);
+      }
+      // A lock just created and not yet written to belongs to a setup that is starting: not stale.
+      if (!Number.isInteger(pid) && Date.now() - statSync(file).mtimeMs < 5_000) {
+        throw new SetupError("Another Rokid Coder setup is starting. Wait a moment, then run this again.");
       }
       rmSync(file, { force: true });
     }

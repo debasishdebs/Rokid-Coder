@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { LAUNCHER_SOCKET_NAME } from "./socket-name";
 import { CHANNEL_SERVER_NAME } from "./channel-server";
-import { ScreenModel } from "./screen-probe";
+import { ScreenModel, probe } from "./screen-probe";
 
 /**
  * The `rk claude` side of the reply channel: whether the setting asks for it, the per-session MCP config
@@ -269,7 +269,9 @@ export class ChannelScreenWatcher {
       return;
     }
     const live = squashScreen(this.screen.lines().join("\n"));
-    if (!live.includes(WARNING_TITLE) || !live.includes(WARNING_OPTION)) {
+    // The option must be the selected one (the dialog's cursor on it), and no ordinary prompt box may be on
+    // screen: a transcript that quotes the warning above a live prompt is not the dialog.
+    if (!live.includes(WARNING_TITLE) || !new RegExp(`[❯>›]1\\.${WARNING_OPTION}`).test(live) || probe(this.screen).kind === "prompt") {
       return;
     }
     this.accepted = true;

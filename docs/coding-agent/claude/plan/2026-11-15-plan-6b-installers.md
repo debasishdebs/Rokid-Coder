@@ -916,3 +916,11 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 **Corrected:** the Codex rollback fallback (an installed path Codex does not report) is not announced by setup: it compares versions, as the amendment above says, and the plugin sync that follows the rollback re-installs the forwarder; the earlier line that setup "says so" was wrong.
 
 **Accepted:** the plugin CLI fixtures are recorded for the install and upgrade commands and modelled for the list responses; the macOS upgrade jobs run against both and the device rows INSTALL-MAC and UPGRADE-MAC use the real CLIs.
+
+**Sixth rehearsal review (rc.28 commit f1baafea), fixed:** a snapshot also saves the bytes behind a symlinked state entry and a rollback puts them back through the link; a lock file that exists but is still empty is not stale; a failing `lsof` probe is an unknown, not free ports; the channel warning is accepted only with the dialog's cursor on its option and no prompt box on screen.
+
+**Accepted, with the reason:**
+- The pairing retry menu: a line is the answer to whichever prompt is on screen when it is processed, and a line typed before a code appeared is processed before the code event (one ordered queue), so no typed line is applied to a code it preceded.
+- A failed plugin upgrade still commits the install, with the plugin named as not installed and the exact command to run: the daemon, the state and the phone pairing are not lost, and `rokid-setup plugins sync` repairs it.
+- The Codex rollback fallback compares plugin versions only; every release bumps the plugin version, so equal versions mean equal bytes in released builds. Setup does not announce it.
+- Recorded plugin CLI fixtures cover install and upgrade; list responses are modelled, and the device rows INSTALL-MAC and UPGRADE-MAC run the real CLIs.

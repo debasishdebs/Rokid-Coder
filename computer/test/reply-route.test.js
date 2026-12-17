@@ -206,6 +206,23 @@ test("a_channel_reply_held_behind_a_dialog_is_dropped_when_its_phone_is_forgotte
   assert.equal(port.pushed.length, 0, "nothing reached Claude for a forgotten phone");
 });
 
+test("a_reply_or_command_whose_phone_is_forgotten_is_not_delivered_to_a_stop_that_opened_meanwhile", async () => {
+  const delivered = [];
+  const hold = (text) => { delivered.push(text); return { ok: true }; };
+  for (const channel of ["ready", "none"]) {
+    const { router, flags } = setup({ channel, status: "busy", asking: true });
+    let trusted = true;
+    const reply = router.followup(KEY, "late", () => hold("late"), () => trusted);
+    await settle(20);
+    trusted = false;
+    flags.held = true; // a Stop opened while the reply waited
+    flags.asking = false;
+    const outcome = await reply;
+    assert.equal(outcome.ok, false, channel);
+    assert.deepEqual(delivered, [], `${channel}: nothing delivered for a forgotten phone`);
+  }
+});
+
 test("a_failed_channel_reply_does_not_block_the_next", async () => {
   const { port, router } = setup({ channel: "ready", status: "busy" });
   port.channelSend = (key, cmdId, text) => {

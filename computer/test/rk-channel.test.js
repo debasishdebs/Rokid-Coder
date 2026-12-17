@@ -158,6 +158,17 @@ test("the_warning_screen_is_accepted_once_and_only_when_seen", async () => {
   assert.equal(squashScreen("\x1b[2K a\x1b[1;2H b\n c"), "abc");
 });
 
+test("the_warning_watcher_does_not_press_enter_at_a_live_prompt_that_quotes_the_warning", async () => {
+  const pressed = [];
+  const timers = [];
+  const watcher = new ChannelScreenWatcher({ accept: () => pressed.push(1), setTimer: (fn) => timers.push(fn), now: () => 0 });
+  const quoted = "Loading development channels\r\n  1. I am using this for local development\r\n";
+  // The phrases are in the transcript, without the dialog's cursor on the option.
+  watcher.push(quoted);
+  timers.forEach((fn) => fn());
+  assert.deepEqual(pressed, [], "no cursor on the option: not the dialog");
+});
+
 test("the_warning_watcher_rechecks_the_live_screen_before_it_presses_enter", async () => {
   const phrases = "Loading development channels\r\n❯ 1. I am using this for local development\r\n";
   // A resumed transcript that merely contains both phrases, then the screen moves on within the 300 ms.

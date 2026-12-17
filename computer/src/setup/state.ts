@@ -10,6 +10,7 @@ import {
   readFileSync,
   readdirSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -56,6 +57,8 @@ interface InventoryEntry {
   rel: string;
   type: "file" | "dir" | "symlink";
   mode: number;
+  /** A symlink whose target's bytes were copied too: the daemon writes through the link, so rollback must put them back. */
+  linked?: boolean;
 }
 
 interface Inventory {
@@ -205,6 +208,14 @@ export function writeSnapshot(locations: StateLocations, dir: string, fromVersio
       mkdirSync(target, { recursive: true, mode: 0o700 });
     } else if (entry.type === "symlink") {
       symlinkSync(readlinkSync(source), target);
+      // What the link points at is state too (a tls folder or a config kept in a dotfiles repo): the new daemon
+      // migrates and rewrites it in place, and a restored link alone would leave those new bytes.
+      try {
+        cpSync(realpathSync(source), path.join(dir, "linked", entry.root, entry.rel), { recursive: true, dereference: true });
+        entry.linked = true;
+      } catch {
+        // A dangling link has nothing behind it to keep.
+      }
     } else {
       copyFileSync(source, target);
       chmodSync(target, 0o600);
@@ -364,6 +375,16 @@ export function restoreSnapshot(locations: StateLocations, snapshotDir: string, 
   }
   for (const { replaced } of swapped) {
     if (replaced) rmSync(replaced, { force: true });
+  }
+  // The bytes behind a restored link go back through it.
+  for (const entry of inventory.paths) {
+    if (!entry.linked) continue;
+    const saved = path.join(snapshotDir, "linked", entry.root, entry.rel);
+    try {
+      cpSync(saved, realpathSync(path.join(inventory.roots[entry.root]!, entry.rel)), { recursive: true, force: true, dereference: true });
+    } catch {
+      // The link no longer leads anywhere: there is nothing to put back through it.
+    }
   }
   return discardDir ? { discarded: discardDir } : {};
 }

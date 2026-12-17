@@ -385,3 +385,7 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 **Corrected:** the release notes now say what the review showed to be true: Rokid Nexus and Rokid Coder share helper paths on the glasses, so one of the two is used on a pair of glasses at a time and the other's glasses app is uninstalled.
 
 **Accepted:** the PackageManager test of the product phone's generated components (T12) is covered by the manifest test and the signed-build identity checks; it is added to the 1.0.1 list.
+
+**Sixth rehearsal review (rc.28 commit f1baafea), fixed:** a waiting reply or command is not delivered to a Stop hold, nor typed, once its phone is no longer trusted; a revoked phone is sent nothing but the notice before its link is dropped (both transports); the two other log lines that carried peer text (the discovery name and the frame type) keep only a safe form; forgetting a computer on Android removes the outbound slot before the trust records.
+
+**Accepted, with the reason:** the Android pairing-armed flag after a failed QR dial has no deadline of its own: the window it arms is two minutes, a second peer aborts the attempt, and both confirmations are still required.

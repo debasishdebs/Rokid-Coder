@@ -91,6 +91,17 @@ test("phone allow and deny decisions return Claude's exact PermissionRequest con
   assert.equal(transport.frames.length, 2);
 });
 
+test("an allow that arrives after the deadline is refused even before the timer has run", async () => {
+  let clock = 1_737_000_000_000;
+  // A long timer, so only the deadline can be what refuses the late decision.
+  const { manager, transport } = harness({ now: () => clock, timeoutMs: 60_000 });
+  const result = manager.request(bashHook());
+  clock += 60_000; // the deadline passes; the timer callback has not run
+  assert.equal(manager.handleDecision("request-1", "allow"), false, "a late allow does not win");
+  assert.deepEqual(await result, {}, "the hook falls through locally, as on a timeout");
+  assert.equal(transport.frames.at(-1).outcome, "timeout");
+});
+
 test("no phone, timeout, and link loss fall through locally without a decision", async () => {
   const disconnected = harness();
   disconnected.transport.connected = false;

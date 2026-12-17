@@ -90,6 +90,7 @@ function fakeMac(t, { gui = true, lingerPrints = 2, lingerListen = 2, homeName =
     return result(64, "", "unknown verb\n");
   };
   const lsof = (args) => {
+    if (machine.lsofBroken && args.includes("-sTCP:LISTEN")) return result(1, "", "lsof: WARNING: can't stat() file system\n");
     if (args.includes("-sTCP:LISTEN")) {
       const wanted = args.find((a) => a.startsWith("-iTCP:")).slice("-iTCP:".length).split(",").map(Number);
       const live = machine.listeners.filter((l) => wanted.includes(l.port));
@@ -330,4 +331,11 @@ test("darwin_port_owners_tell_current_legacy_and_other_apart", async (t) => {
   await mac.platform.retireLegacyAutostart(await mac.platform.legacyAutostart());
   await mac.platform.installAutostart(mac.manifest());
   assert.deepEqual(new Set((await mac.platform.portOwners(PORTS)).map((o) => o.owner)), new Set(["current"]));
+});
+
+test("darwin_a_failed_lsof_probe_is_not_taken_as_free_ports", async (t) => {
+  const mac = fakeMac(t, {});
+  assert.deepEqual(await mac.platform.portOwners(PORTS), [], "no listeners and a quiet lsof: free");
+  mac.machine.lsofBroken = true;
+  await assert.rejects(() => mac.platform.portOwners(PORTS), /lsof could not tell who holds the ports/);
 });
