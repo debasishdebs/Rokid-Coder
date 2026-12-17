@@ -670,7 +670,7 @@ export class PhoneV2 {
       case "codex_compact":
         return this.codexCompact(frame, record);
       case "launcher_command":
-        return this.launcherCommand(frame, record);
+        return this.launcherCommand(frame, record, channel);
       case "defaults_set":
         return this.defaultsSet(frame, record);
       default:
@@ -767,7 +767,7 @@ export class PhoneV2 {
    * launcher holds is refused `not_launcher`, as in Plan 2, and its id stays
    * free; a bound one waits for the prompt to be ready and gets the real result.
    */
-  private async launcherCommand(frame: Record<string, unknown>, record: () => void): Promise<Outcome> {
+  private async launcherCommand(frame: Record<string, unknown>, record: () => void, channel: PhoneChannel): Promise<Outcome> {
     const parsed = parseSessionKey(frame.sessionKey);
     if (!parsed) {
       return fail("bad_session_key");
@@ -789,7 +789,7 @@ export class PhoneV2 {
       return fail("bad_command");
     }
     record();
-    return launcher.command(key, command);
+    return launcher.command(key, command, () => channel.trusted);
   }
 
   private async questionAnswer(frame: Record<string, unknown>, msgId: string, record: () => void): Promise<Outcome> {

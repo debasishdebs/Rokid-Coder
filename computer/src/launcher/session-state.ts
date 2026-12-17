@@ -1399,7 +1399,7 @@ export class LauncherRouter {
   }
 
   /** `compact` or `model`, from the glasses' launcher_command. */
-  async command(key: SessionKey, cmd: LauncherCommand): Promise<RouteOutcome> {
+  async command(key: SessionKey, cmd: LauncherCommand, stillAllowed: () => boolean = () => true): Promise<RouteOutcome> {
     const start = this.port.binding(key);
     if (!start) {
       return fail("not_launcher");
@@ -1409,7 +1409,11 @@ export class LauncherRouter {
     if (ready !== "ready") {
       return fail(ready);
     }
-    return this.run(key, start.gen, epoch, cmd, false);
+    if (!stillAllowed()) {
+      this.states.release(key);
+      return fail("phone_gone");
+    }
+    return this.run(key, start.gen, epoch, cmd, false, false, stillAllowed);
   }
 
   /**
@@ -1486,7 +1490,8 @@ export class LauncherRouter {
     // Only a text Claude can echo whole may take the background route.
     const ready = await this.waitForReady(key, gen, epoch, true, bgReplyText(text) !== undefined, deadline);
     if (ready === "held") {
-      return deliverHeld();
+      // The Stop hold may have opened while the reply waited: its phone must still be trusted to answer it.
+      return stillAllowed() ? deliverHeld() : fail("phone_gone");
     }
     if (ready !== "ready" && ready !== "ready_bg" && ready !== "ready_screen") {
       return fail(ready);
@@ -1552,6 +1557,9 @@ export class LauncherRouter {
   ): Promise<RouteOutcome | undefined> {
     const ready = await this.waitForChannel(key, gen, epoch, deadline);
     if (ready === "held") {
+      if (!stillAllowed()) {
+        return fail("phone_gone");
+      }
       const outcome = deliverHeld();
       if (outcome.ok) {
         // The Stop hook's response is not Claude's yet: the replies behind this one wait for it.
