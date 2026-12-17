@@ -19,7 +19,7 @@ const FAKES = {
   stat: `cat "$FAKE_DATA/console-user" 2>/dev/null || exit 1`,
   dscl: `case "$2" in
   -read) u=\${3#/Users/}; f="$FAKE_DATA/dscl-read-$u"; if [ -f "$f" ]; then cat "$f"; else echo "DS Error: -14136 (eDSRecordNotFound)" >&2; exit 56; fi;;
-  -list) cat "$FAKE_DATA/dscl-list-$4" 2>/dev/null;;
+  -list) [ -f "$FAKE_DATA/dscl-fail" ] && exit 1; cat "$FAKE_DATA/dscl-list-$4" 2>/dev/null;;
 esac`,
   id: `case "$1" in -u) cat "$FAKE_DATA/id-u";; -un) cat "$FAKE_DATA/id-un";; esac`,
   launchctl: `exit 0`,

@@ -57,7 +57,12 @@ fi
 # Everyone's references but the invoker's own pending handoff: their own setup was just removed,
 # and anything else of theirs still counts.
 invoker=${SUDO_USER:-}
-others=$(rokid_references "$ROOT" | awk -F '\t' -v me="$invoker" '!($1 == me && $3 == "pending setup")')
+if ! references=$(rokid_references "$ROOT"); then
+  echo "Could not list the users on this computer, so Rokid Coder was not removed: another user may still need it." >&2
+  [ -n "$force" ] || { echo "Pass --force to remove it anyway." >&2; exit 1; }
+  references=""
+fi
+others=$(printf '%s\n' "$references" | awk -F '\t' -v me="$invoker" 'NF && !($1 == me && $3 == "pending setup")')
 if [ -n "$others" ] && [ -z "$force" ]; then
   echo "Rokid Coder is still set up for other users:" >&2
   printf '%s\n' "$others" | awk -F '\t' '{ print "  " $1 " (" $3 ": " $2 ")" }' | sort -u >&2

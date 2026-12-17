@@ -28,7 +28,9 @@ rokid_dscl_lookup() {
 # user has not committed yet).
 rokid_references() {
   rokid_root=$1
-  "$DSCL" . -list /Users NFSHomeDirectory 2>/dev/null | while read -r rokid_user rokid_home; do
+  # A failed lookup is not "nobody else uses it": the caller must hear it, because what it does next deletes things.
+  rokid_users=$("$DSCL" . -list /Users NFSHomeDirectory 2>/dev/null) || return 1
+  printf '%s\n' "$rokid_users" | while read -r rokid_user rokid_home; do
     [ -n "$rokid_home" ] && [ -d "$rokid_home/.rokid-coder" ] || continue
     rokid_manifest="$rokid_home/.rokid-coder/install.json"
     rokid_journal="$rokid_home/.rokid-coder/setup-journal.json"
@@ -68,7 +70,10 @@ rokid_is_referenced() {
 # runs before the new setup, so it only removes versions that were already unused; one this run's
 # upgrades free up goes with the NEXT package install.
 rokid_prune() {
-  rokid_refs=$(rokid_references "$1")
+  if ! rokid_refs=$(rokid_references "$1"); then
+    echo "Could not list the users on this computer, so no old Rokid Coder version was removed." >&2
+    return 0
+  fi
   for rokid_candidate in "$1"/*; do
     [ -d "$rokid_candidate" ] && [ ! -L "$rokid_candidate" ] || continue
     [ "${rokid_candidate##*/}" = "$2" ] && continue
