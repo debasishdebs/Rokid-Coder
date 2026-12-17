@@ -215,6 +215,19 @@ class SasPairingTest {
     }
 
     @Test
+    fun abort_active_ends_the_attempt_in_progress() {
+        val attempts = openModel()
+        val session = Session(attempts)
+        session.toCode()
+        assertEquals(AttemptState.AWAITING_CONFIRM, attempts.state.value?.state)
+        attempts.abortActive("cancelled")
+        assertEquals(AttemptState.ABORTED, attempts.state.value?.state)
+        assertTrue(session.types().contains("pair_abort"))
+        // Nothing in progress: no effect, no crash.
+        attempts.abortActive("cancelled")
+    }
+
+    @Test
     fun sas_vectors_match_on_node_and_kotlin() {
         val sas = vectors.getJSONArray("sas")
         for (index in 0 until sas.length()) {

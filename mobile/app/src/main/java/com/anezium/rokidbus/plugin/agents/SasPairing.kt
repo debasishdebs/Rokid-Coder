@@ -184,6 +184,15 @@ open class PairingAttemptsModel internal constructor(
         return allowed
     }
 
+    /**
+     * Ends the attempt in progress, if any: the wearer cancelled, or another peer knocked after the window was
+     * spent. Decided under the lock, aborted outside it (see [begin]).
+     */
+    fun abortActive(reason: String) {
+        val running = synchronized(this) { current?.takeIf { it.active } }
+        running?.abort(reason)
+    }
+
     @Synchronized
     internal fun publish(responder: SasResponder, view: AttemptView) {
         if (current === responder || current == null) _state.value = view

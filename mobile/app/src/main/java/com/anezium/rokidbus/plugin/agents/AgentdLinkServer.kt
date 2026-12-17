@@ -348,7 +348,11 @@ class AgentdLinkServer internal constructor(
     private fun pairingSession(connection: LinkConnection): SasResponder? {
         val door = door ?: return null
         val agentdFp = connection.clientCert ?: return null
-        if (!door.open()) return null
+        if (!door.open()) {
+            // A second peer at a spent window: the attempt in progress ends too, as it does for a second commitment.
+            door.attempts.abortActive("second_peer")
+            return null
+        }
         return SasResponder(
             attempts = door.attempts,
             agentdFp = agentdFp,
