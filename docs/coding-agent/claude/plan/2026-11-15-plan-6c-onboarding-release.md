@@ -606,3 +606,10 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - Skipping Nearby devices on Android 14+ can leave computer pairing without that permission and without an in-screen recovery: the setup says what to grant, and Settings, Permissions grants it; an in-screen request is on the 1.0.1 list.
 - The speech test's missing cancel and recognizer-error checks are done by hand in SPEECH and BOOT-VOICE (the rows say so).
 - CI does not assemble the upstream shell APKs separately: the release job builds the product APKs, which embed them.
+
+**Seventh rehearsal review (rc.29 commit f0bfcd14), fixed:** the hub's later refusal of a draw invalidates a pairing card like a failed send; a link that closed while it was being published leaves the active-link map.
+
+**Accepted, with the reason:**
+- The onboarding test alert replaces the band of a live approval: it is sent during setup, before any session is being used.
+- A Tailscale link dialled by a MagicDNS name shows "Installed" until the status next resolves it: the label only.
+- Upstream shell assembly: see above; the release job's signed-APK checks build the product APKs, and the shells' unit suites run in CI.

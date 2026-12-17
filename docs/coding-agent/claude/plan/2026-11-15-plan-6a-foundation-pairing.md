@@ -389,3 +389,10 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 **Sixth rehearsal review (rc.28 commit f1baafea), fixed:** a waiting reply or command is not delivered to a Stop hold, nor typed, once its phone is no longer trusted; a revoked phone is sent nothing but the notice before its link is dropped (both transports); the two other log lines that carried peer text (the discovery name and the frame type) keep only a safe form; forgetting a computer on Android removes the outbound slot before the trust records.
 
 **Accepted, with the reason:** the Android pairing-armed flag after a failed QR dial has no deadline of its own: the window it arms is two minutes, a second peer aborts the attempt, and both confirmations are still required.
+
+**Seventh rehearsal review (rc.29 commit f0bfcd14), fixed:** a WebSocket client is judged on live trust at every send; one SAS attempt stores one set of credentials; the Codex follow-up log no longer carries the phone's message id.
+
+**Accepted, with the reason:**
+- Forgetting a computer on Android writes the outbound slot and the trust records as two preference writes: the slot goes first, so an interruption leaves trust records and nothing to dial.
+- The pairing-armed flag after a failed QR dial has no deadline of its own; the two-minute window, the second-peer abort and the two confirmations bound it.
+- A new-thread prompt goes over every connected link: Rokid Coder 1.0 supports one paired computer (the release notes' Known limits); a second computer is a 1.1 feature.
