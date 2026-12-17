@@ -100,6 +100,24 @@ test("other_modes_and_anything_agentd_knows_of_keep_the_file_rule", () => {
   assert.equal(other.router.followupState(KEY), "unavailable");
 });
 
+test("the_screens_word_does_not_type_while_claude_is_busy_unless_the_phones_switch_is_on", async () => {
+  for (const status of ["busy", "shell"]) {
+    const off = setup({ mode: "auto", status, report: "empty", bg: false });
+    assert.equal(off.router.followupState(KEY), "unavailable", status);
+    assert.equal(off.router.followupWhy(KEY), "bg_off", status);
+    assert.equal(off.router.readiness(KEY).ready, false, status);
+    const result = await off.router.followup(KEY, "yes do it", () => ({ ok: false, error: "not_held" }));
+    assert.equal(result.ok, false, status);
+    assert.equal(off.port.sent.length, 0, `${status}: nothing typed with the switch off`);
+
+    const on = setup({ mode: "auto", status, report: "empty", bg: true });
+    assert.equal(on.router.followupState(KEY), "ready", status);
+  }
+  // An idle prompt takes a reply with the switch off, as it always did.
+  const idle = setup({ mode: "auto", status: "idle", report: "empty", bg: false });
+  assert.equal(idle.router.followupState(KEY), "ready");
+});
+
 test("a_reply_on_the_screens_word_is_queued_typed_on_agentds_checks_and_ends_at_the_enter", async () => {
   for (const status of ["busy", "shell", "idle"]) {
     const t = setup({ mode: "auto", status, report: "empty" });

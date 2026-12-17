@@ -1172,7 +1172,17 @@ export class LauncherRouter {
    * Claude's file may say anything): see `SessionStates.screenVerdict`. A laptop draft still refuses.
    */
   private screenReady(key: SessionKey, ownsClaim = false): boolean {
-    return this.states.screenVerdict(key, ownsClaim) === "ready" && !this.port.laptopDraft(key);
+    // Typing while Claude's file is not idle is the background reply: only the phone's switch allows it.
+    return this.bgOn() && this.states.screenVerdict(key, ownsClaim) === "ready" && !this.port.laptopDraft(key);
+  }
+
+  /** The phone's "Replies while background work runs" switch, read live; a throwing or absent switch is off. */
+  private bgOn(): boolean {
+    try {
+      return this.bgSwitch() === true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -1190,13 +1200,7 @@ export class LauncherRouter {
     if (!picture.modeOk) {
       return "mode_not_allowed";
     }
-    let on = false;
-    try {
-      on = this.bgSwitch() === true;
-    } catch {
-      on = false;
-    }
-    return on ? "ready" : "bg_off";
+    return this.bgOn() ? "ready" : "bg_off";
   }
 
   /**
@@ -1243,7 +1247,8 @@ export class LauncherRouter {
     }
     switch (verdict) {
       case "ready":
-        return undefined;
+        // The box is empty, but Claude is not idle: typing now is the background reply, which the switch allows.
+        return this.bgOn() ? undefined : "bg_off";
       case "unreadable":
         return "unreadable";
       default:
