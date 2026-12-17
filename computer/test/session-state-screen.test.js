@@ -100,6 +100,18 @@ test("other_modes_and_anything_agentd_knows_of_keep_the_file_rule", () => {
   assert.equal(other.router.followupState(KEY), "unavailable");
 });
 
+test("a_reply_whose_phone_is_forgotten_after_its_paste_is_not_entered", async () => {
+  const t = setup({ mode: "auto", status: "idle", report: "empty" });
+  let trusted = true;
+  const result = t.router.followup(KEY, "go", () => ({ ok: false, error: "not_held" }), () => trusted);
+  await until(() => t.port.pending, 2000, "the command");
+  t.port.wrote();
+  trusted = false; // forgotten between the paste and the Enter
+  assert.equal(t.port.check("enter"), false, "agentd refuses the Enter of a forgotten phone's reply");
+  t.port.settle({ ok: false, error: "not_sent" });
+  assert.equal((await result).ok, false);
+});
+
 test("an_idle_replys_enter_is_refused_once_an_approval_or_question_opened_after_its_paste", async () => {
   const allowed = setup({ mode: "auto", status: "idle", report: "empty" });
   const a = allowed.router.followup(KEY, "go", () => ({ ok: false, error: "not_held" }));

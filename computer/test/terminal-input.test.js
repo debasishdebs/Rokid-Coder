@@ -206,6 +206,35 @@ test("the handler awaits discovery before it ever reads the cache", async () => 
   }
 });
 
+test("a phone forgotten while the target was being looked up types nothing", async () => {
+  const store = storeWith([{ session_id: "idle", cwd: "/work/idle", hook_event_name: "Stop" }]);
+  try {
+    let trusted = true;
+    const targets = new TerminalTargets(
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        trusted = false; // the phone is forgotten during the lookup
+        return new Map([["idle", 111]]);
+      },
+      async () => "STY=4242.work",
+    );
+    const runs = [];
+    const handler = createTerminalInputHandler({
+      enabled: () => true,
+      store,
+      targets,
+      run: async (command, args) => {
+        runs.push({ command, args });
+      },
+    });
+    const outcome = await handler("idle", "on my way", () => trusted);
+    assert.equal(outcome.ok, false);
+    assert.deepEqual(runs, [], "nothing was typed for a forgotten phone");
+  } finally {
+    store.dispose();
+  }
+});
+
 test("a tmux pane left in copy mode is cancelled out of it before the reply is typed", async () => {
   const store = storeWith([{ session_id: "idle", cwd: "/work/idle", hook_event_name: "Stop" }]);
   try {

@@ -211,15 +211,22 @@ export function createTerminalInputHandler(options: {
   targets: TerminalTargets;
   run?: Runner;
   query?: QueryRunner;
-}): (sessionId: string, text: string) => Promise<TerminalInputOutcome> {
-  return async (sessionId, text) => {
+}): (sessionId: string, text: string, stillAllowed?: () => boolean) => Promise<TerminalInputOutcome> {
+  return async (sessionId, text, stillAllowed = () => true) => {
     await options.targets.refresh();
+    // The phone may have been forgotten while the target was looked up: nothing is typed for it then, and a
+    // text already typed is not followed by its Enter.
+    const run: Runner = async (command, args) => {
+      if (!stillAllowed()) throw new Error("phone no longer trusted");
+      return (options.run ?? runProcess)(command, args);
+    };
+    if (!stillAllowed()) return { ok: false, error: "Could not send that" };
     return sendTerminalInput(
       {
         enabled: options.enabled(),
         store: options.store,
         targetFor: (session) => options.targets.get(session.id),
-        run: options.run,
+        run,
         query: options.query,
       },
       sessionId,

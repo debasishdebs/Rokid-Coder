@@ -3,7 +3,7 @@ import path from "node:path";
 import { WRAPPER_NAMES } from "../wrappers";
 import { TOOLS, manifestPath, programDir, readManifest } from "./manifest";
 import type { SetupContext } from "./orchestrator";
-import { SetupError } from "./orchestrator";
+import { SetupError, readJournal, recover } from "./orchestrator";
 import { createDriver, isUnder, removePlugin } from "./plugins";
 import { profileFiles, writeBlock } from "./profile-path";
 import { cliRunEnv, envFilePath } from "./resolve-cli";
@@ -75,6 +75,15 @@ export async function uninstall(ctx: SetupContext, options: { purge: boolean; ye
     if ((await ctx.io.readLine())?.trim() !== "purge") {
       ctx.io.write("Nothing was removed.\n");
       return 1;
+    }
+  }
+  // An install that did not finish has started things the manifest does not know of: undo it first, so that
+  // what is removed below is all there is.
+  const unfinished = readJournal(ctx.home);
+  if (unfinished?.open) {
+    ctx.io.write("An earlier setup did not finish. Undoing it first.\n");
+    if (!(await recover(ctx, unfinished))) {
+      throw new SetupError("The earlier setup could not be undone, so nothing was uninstalled");
     }
   }
   const manifest = readManifest(ctx.home);

@@ -206,10 +206,25 @@ class SasPairingTest {
         unseenCard.deliveryFailed()
         assertFalse(unseenCard.confirm())
         assertFalse(unseen.types().contains("sas_confirm"))
-        unseenCard.card()
+        // The code is drawn again after the failure: it counts from that draw, not from the failed one.
         now += 2_000L
         unseenCard.card()
+        assertFalse(unseenCard.confirm())
+        now += 2_000L
         assertTrue(unseenCard.confirm())
+    }
+
+    @Test
+    fun abort_active_ends_the_attempt_in_progress() {
+        val attempts = openModel()
+        val session = Session(attempts)
+        session.toCode()
+        assertEquals(AttemptState.AWAITING_CONFIRM, attempts.state.value?.state)
+        attempts.abortActive("cancelled")
+        assertEquals(AttemptState.ABORTED, attempts.state.value?.state)
+        assertTrue(session.types().contains("pair_abort"))
+        // Nothing in progress: no effect, no crash.
+        attempts.abortActive("cancelled")
     }
 
     @Test

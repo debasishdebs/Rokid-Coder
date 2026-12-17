@@ -220,7 +220,7 @@ test("a_second_setup_refuses_while_the_first_is_running_and_takes_over_a_stale_l
     const second = spawnSync(process.execPath, ["-e", `
       const { acquireSetupLock } = require(${JSON.stringify(require.resolve("../dist/setup/setup-lock.js"))});
       try { acquireSetupLock(${JSON.stringify(home)}); console.log("acquired"); } catch (e) { console.log("refused: " + e.message); }
-    `], { encoding: "utf8" });
+    `], { encoding: "utf8", env: { ...process.env, TMPDIR: path.join(home, "other-tmp") } }); // a different TMPDIR changes nothing
     assert.match(second.stdout, /refused: Another Rokid Coder setup is already running/);
     release();
     const third = spawnSync(process.execPath, ["-e", `

@@ -985,6 +985,8 @@ interface Running {
   /** The screen reply ended OK: it stays queued. */
   queuedOk?: boolean;
   enterGranted?: boolean;
+  /** Whether the phone that sent the reply is still trusted; asked at every write check. */
+  allowed?: () => boolean;
   /** An approval, a question or a Stop hold opened while an ordinary reply was pasted: its Enter is refused. */
   blocked?: boolean;
   /** The command was aborted here; no later write check of it is answered yes. */
@@ -1350,6 +1352,10 @@ export class LauncherRouter {
    */
   private writeCheck(key: SessionKey, cmdId: string, phase: WriteCheckPhase): boolean {
     const running = this.running.get(key);
+    // Between the paste and the Enter the phone may have been forgotten: its reply is not entered.
+    if (running && running.cmdId === cmdId && running.allowed && !running.allowed()) {
+      return false;
+    }
     if (running && !running.bg && running.cmdId === cmdId && !running.dead && phase === "enter") {
       // An ordinary reply (an idle prompt) is asked about only at its Enter: nothing agentd knows of may be pending.
       return !running.blocked && !this.interrupted(key, running.gen, this.epoch(key)) && !this.screenAsks(key) && !this.port.laptopDraft(key);
@@ -1445,7 +1451,7 @@ export class LauncherRouter {
       const turn = this.port.channelState?.(key) ?? "none";
       const outcome =
         turn === "ready"
-          ? await this.followupChannel(key, start.gen, epoch, text, deliverHeld, deadline)
+          ? await this.followupChannel(key, start.gen, epoch, text, deliverHeld, deadline, stillAllowed)
           : undefined;
       if (outcome !== undefined) {
         return outcome;
@@ -1490,7 +1496,7 @@ export class LauncherRouter {
       this.states.release(key);
       return fail("phone_gone");
     }
-    return this.run(key, gen, epoch, { command: "text", text }, ready !== "ready", ready === "ready_screen");
+    return this.run(key, gen, epoch, { command: "text", text }, ready !== "ready", ready === "ready_screen", stillAllowed);
   }
 
   /**
@@ -1542,6 +1548,7 @@ export class LauncherRouter {
     text: string,
     deliverHeld: () => RouteOutcome,
     deadline: number,
+    stillAllowed: () => boolean = () => true,
   ): Promise<RouteOutcome | undefined> {
     const ready = await this.waitForChannel(key, gen, epoch, deadline);
     if (ready === "held") {
@@ -1558,6 +1565,10 @@ export class LauncherRouter {
     try {
       if (epoch !== this.epoch(key)) {
         return fail("cancelled");
+      }
+      // The wait for a dialog to clear can be long: the phone may have been forgotten in it.
+      if (!stillAllowed()) {
+        return fail("phone_gone");
       }
       const result = await (this.port.channelSend as NonNullable<LauncherPort["channelSend"]>)(key, randomUUID(), text);
       if (result.ok) {
@@ -1657,6 +1668,7 @@ export class LauncherRouter {
     cmd: LauncherCommand,
     bg: boolean,
     screen = false,
+    stillAllowed?: () => boolean,
   ): Promise<RouteOutcome> {
     const cmdId = randomUUID();
     let timer: NodeJS.Timeout | undefined;
@@ -1666,6 +1678,7 @@ export class LauncherRouter {
       written: false,
       gen,
       abort: () => undefined,
+      ...(stillAllowed ? { allowed: stillAllowed } : {}),
       ...(bg ? { bg: true } : {}),
       ...(bg && screen ? { screen: true } : {}),
       ...(bg && screen && cmd.command === "text" ? { text: cmd.text } : {}),

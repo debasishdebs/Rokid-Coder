@@ -548,9 +548,9 @@ async function startDaemonUndoable(daemonOptions: DaemonOptions, undoOnFailure: 
     store: sessions,
     targets: terminalTargets,
   });
-  const typeIntoSession: typeof typeIntoTerminal = async (sessionId, text) =>
+  const typeIntoSession = async (sessionId: string, text: string, stillAllowed: () => boolean = () => true) =>
     isSessionAttached(sessionId)
-      ? typeIntoTerminal(sessionId, text)
+      ? typeIntoTerminal(sessionId, text, stillAllowed)
       : { ok: false, error: "not_attached" };
 
   const tlsDir = path.join(config.rokidCoder.stateDir, "tls");

@@ -910,3 +910,9 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - A same-version repair run replaces the manifest's `previous` with the same version: `rokid-setup rollback` then restores the repaired install's own snapshot.
 - A custom state folder's `tls` folder (pins, key, steering secret) stays after a purge, because it cannot be told from the user's own: the purge prints that the folder was left and the secrets are listed in the uninstall guide.
 - A Codex rollback that cannot read the installed hook compares versions only; setup says the forwarder was kept.
+
+**Fifth rehearsal review (rc.27 commit 54f2e6eb), fixed:** a `NEXUS_AGENTD_STATE_DIR` that names a shared folder snapshots only agentd's names (attached.json included); the setup lock is a file in the home directory; uninstall undoes an unfinished install first; restarting the old launchd job on a retry skips one that is already loaded.
+
+**Corrected:** the Codex rollback fallback (an installed path Codex does not report) is not announced by setup: it compares versions, as the amendment above says, and the plugin sync that follows the rollback re-installs the forwarder; the earlier line that setup "says so" was wrong.
+
+**Accepted:** the plugin CLI fixtures are recorded for the install and upgrade commands and modelled for the list responses; the macOS upgrade jobs run against both and the device rows INSTALL-MAC and UPGRADE-MAC use the real CLIs.

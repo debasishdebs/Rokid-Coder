@@ -194,6 +194,18 @@ test("a_dialog_holds_the_reply_and_the_ones_behind_it_and_they_go_in_order_after
   assert.deepEqual(port.pushed.map((p) => p.text), ["one", "two", "three"]);
 });
 
+test("a_channel_reply_held_behind_a_dialog_is_dropped_when_its_phone_is_forgotten_meanwhile", async () => {
+  const { port, router, flags } = setup({ channel: "ready", status: "busy" });
+  flags.asking = true;
+  let trusted = true;
+  const result = router.followup(KEY, "one", notHeld, () => trusted);
+  await settle(20);
+  trusted = false; // forgotten while the dialog was open
+  flags.asking = false;
+  assert.deepEqual(await result, { ok: false, error: "phone_gone" });
+  assert.equal(port.pushed.length, 0, "nothing reached Claude for a forgotten phone");
+});
+
 test("a_failed_channel_reply_does_not_block_the_next", async () => {
   const { port, router } = setup({ channel: "ready", status: "busy" });
   port.channelSend = (key, cmdId, text) => {

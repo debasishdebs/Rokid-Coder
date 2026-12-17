@@ -85,4 +85,10 @@ test("a suite that broke without a failed test case, or ran no cases, fails", (t
   fs.mkdirSync(beside);
   fs.writeFileSync(path.join(beside, "TEST-z.xml"), '<testsuite name="x" tests="1" failures="0" errors="1"><testcase classname="x" name="ok"/><error message="after all">trace</error></testsuite>');
   assert.match(checkResults([beside]).problems.join("\n"), /the suite itself broke/);
+
+  // A suite whose every case was skipped ran nothing.
+  const skipped = path.join(dir, "skipped");
+  fs.mkdirSync(skipped);
+  fs.writeFileSync(path.join(skipped, "TEST-s.xml"), '<testsuite name="x" tests="1" failures="0" errors="0" skipped="1"><testcase classname="x" name="a"><skipped/></testcase></testsuite>');
+  assert.match(checkResults([skipped]).problems.join("\n"), /skipped every test case/);
 });

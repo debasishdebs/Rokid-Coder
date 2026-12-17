@@ -126,6 +126,8 @@ class AddComputerActivity : Activity() {
                 NexusUi.outlinePillButton(this@AddComputerActivity, "Cancel").apply {
                     setOnClickListener {
                         configStore.cancelLinkWindow()
+                        // A code already on screen is declined: the attempt ends here and on the computer.
+                        PairingAttempts.abortActive("cancelled")
                         pairing.cancel()
                         // Back to the normal rule: the listener beside a dialled slot goes.
                         CoderRuntime.fromActivity(this@AddComputerActivity) { reconcile() }
