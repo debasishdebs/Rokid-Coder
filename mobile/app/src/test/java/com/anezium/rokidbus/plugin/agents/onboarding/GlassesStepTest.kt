@@ -69,7 +69,7 @@ class GlassesStepTest {
     private var authorization: CxrLAuth.Result? = CxrLAuth.Result.Success("token")
     private val completed = mutableListOf<String>()
 
-    private fun TestScope.controller() = GlassesStepController(
+    private fun TestScope.controller(readyTimeoutMs: Long = 15_000L) = GlassesStepController(
         host = host,
         nexusInstalled = { nexusInstalled },
         authorize = {
@@ -82,6 +82,7 @@ class GlassesStepTest {
         autoConnectMs = 1_000L,
         connectTimeoutMs = 5_000L,
         recheckMs = 1_000L,
+        readyTimeoutMs = readyTimeoutMs,
     )
 
     private object FakeAsset : BundledGlassesAsset {
@@ -105,6 +106,26 @@ class GlassesStepTest {
         assertEquals(GlassesPhase.APP, step.view.value.phase)
         assertEquals(GlassesInstallState.UpToDate, step.view.value.install)
         assertEquals(listOf("GLASSES"), completed)
+    }
+
+    @Test
+    fun a_service_that_never_starts_says_what_to_allow_and_retry_goes_on_once_it_does() = runTest(UnconfinedTestDispatcher()) {
+        val step = controller(readyTimeoutMs = 3_000L)
+        step.enter()
+        advanceTimeBy(2_000L)
+        assertEquals(GlassesPhase.STARTING, step.view.value.phase)
+
+        // Android refused the service (Nearby devices denied): the step ends on a message and a way back.
+        advanceTimeBy(2_000L)
+        assertEquals(GlassesPhase.CONNECT_FAILED, step.view.value.phase)
+        assertTrue(step.view.value.detail.orEmpty().contains("Nearby devices"))
+        assertEquals("nothing touched CXR", listOf("startFromForeground"), calls)
+
+        host.ready.value = true
+        step.retry()
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(GlassesPhase.APP, step.view.value.phase)
     }
 
     @Test

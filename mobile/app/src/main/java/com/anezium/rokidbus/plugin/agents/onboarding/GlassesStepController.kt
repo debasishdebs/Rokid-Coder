@@ -57,6 +57,8 @@ internal class GlassesStepController(
     private val autoConnectMs: Long = AUTO_CONNECT_MS,
     private val connectTimeoutMs: Long = CONNECT_TIMEOUT_MS,
     private val recheckMs: Long = RECHECK_MS,
+    /** How long the background service gets to come up before the step says it did not. */
+    private val readyTimeoutMs: Long = READY_TIMEOUT_MS,
 ) {
     private val _view = MutableStateFlow(GlassesView(GlassesPhase.STARTING))
     val view: StateFlow<GlassesView> = _view.asStateFlow()
@@ -70,7 +72,7 @@ internal class GlassesStepController(
     fun enter() {
         host.startFromForeground()
         work = scope.launch {
-            host.ready.first { it }
+            if (!awaitReady()) return@launch
             when {
                 host.cxrUp.value -> showApp()
                 nexusInstalled() -> _view.value = GlassesView(GlassesPhase.NEXUS_INSTALLED)
@@ -83,7 +85,7 @@ internal class GlassesStepController(
     fun retry() {
         if (work?.isActive == true) return
         work = scope.launch {
-            host.ready.first { it }
+            if (!awaitReady()) return@launch
             connect(waitForStoredToken = false)
         }
     }
@@ -146,6 +148,17 @@ internal class GlassesStepController(
         if (withTimeoutOrNull(connectTimeoutMs) { host.cxrUp.first { it } } != null) showApp() else failed(OnboardingCopy.CONNECT_FAILED)
     }
 
+    /**
+     * The service is the only way to the glasses, and Android refuses to start it when a permission it needs is
+     * denied (Nearby devices, from Android 14). Waiting for it for good would leave the step on its first screen with
+     * nothing to do: after [readyTimeoutMs] the step says what to allow and offers Retry.
+     */
+    private suspend fun awaitReady(): Boolean {
+        if (withTimeoutOrNull(readyTimeoutMs) { host.ready.first { it } } != null) return true
+        failed(SERVICE_NOT_READY)
+        return false
+    }
+
     private fun failed(reason: String) {
         _view.value = if (nexusInstalled()) GlassesView(GlassesPhase.NEXUS_INSTALLED, reason) else GlassesView(GlassesPhase.CONNECT_FAILED, reason)
     }
@@ -182,5 +195,9 @@ internal class GlassesStepController(
         const val AUTO_CONNECT_MS = 4_000L
         const val CONNECT_TIMEOUT_MS = 20_000L
         const val RECHECK_MS = 5_000L
+        const val READY_TIMEOUT_MS = 15_000L
+        const val SERVICE_NOT_READY =
+            "Rokid Coder could not start its background service. Allow Nearby devices for Rokid Coder in Android's " +
+                "settings, then tap Retry."
     }
 }
