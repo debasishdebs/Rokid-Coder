@@ -640,7 +640,8 @@ export class PhoneV2 {
       this.deps.appliedIds.forget(msgId);
     }
     this.deps.logger.info("phone_v2_steering", {
-      type: String(frame.type).slice(0, 40),
+      // Only a plain frame word is logged: anything else is the peer's own text.
+      type: typeof frame.type === "string" && /^[a-z_]{1,40}$/.test(frame.type) ? frame.type : "other",
       result: outcome.ok ? "applied" : outcome.error,
     });
     // `consumed` tells the phone to keep this id: a resend answers duplicate, never types again.

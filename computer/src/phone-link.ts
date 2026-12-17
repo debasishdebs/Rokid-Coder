@@ -168,7 +168,8 @@ function parseAnnouncement(raw: Buffer, host: string): UdpAnnouncement | undefin
     return {
       host,
       port,
-      name: typeof record.name === "string" ? record.name.slice(0, 64) : "phone",
+      // The name is the peer's and is logged: a long unbroken run (a token it echoes) is not kept.
+      name: typeof record.name === "string" ? record.name.slice(0, 64).replace(/[A-Za-z0-9+\/_=-]{20,}/g, "…") : "phone",
       tls: record.tls === true,
       pairing: record.pairing === true,
     };

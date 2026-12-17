@@ -228,6 +228,10 @@ test("a_second_setup_refuses_while_the_first_is_running_and_takes_over_a_stale_l
       acquireSetupLock(${JSON.stringify(home)}); console.log("acquired");
     `], { encoding: "utf8" });
     assert.match(third.stdout, /acquired/, "a lock whose process has exited is stale and taken over");
+    // A lock file that exists but is still empty belongs to a setup that is starting.
+    fs.writeFileSync(path.join(home, ".rokid-setup.lock"), "");
+    assert.throws(() => acquireSetupLock(home), /is starting/);
+    fs.rmSync(path.join(home, ".rokid-setup.lock"));
     // third exited without releasing: the next run must take it over.
     const again = acquireSetupLock(home);
     again();
