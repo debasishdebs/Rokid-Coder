@@ -400,3 +400,7 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 **Eighth rehearsal review (rc.30 commit a47ea852), fixed:** the glasses card shows the pairing code and confirms nothing (the human confirms on the phone, as plan T5 says; this replaces the owner decision recorded earlier, which is withdrawn: a tap carries no identity for the draw the wearer saw); forgetting a computer clears the outbound slot in its own write before any trust record; a new-thread prompt leaves on one link only; agentd logs the length of a `thread_start` path, never its text.
 
 **Accepted, with the reason:** the Android pairing-armed flag after a failed QR dial has no deadline of its own (the two-minute window, the second-peer abort and both confirmations bound it); the release dex check's class-name patterns are a regression gate over the upstream store code, which the dependency split keeps out of the product APK.
+
+**Ninth rehearsal review (rc.31 commit 2be45d2f), fixed:** a new thread is refused when more than one computer is paired (the request names no computer; 1.0 supports one); Stop and Cancel end a pairing whose credentials are not stored yet, including one both sides already confirmed.
+
+**Accepted, with the reason:** the status replay at `pair_open`, the terminal's wait after a lost credential handover, and the QR arm's missing two-minute bound are all bounded by the two confirmations, which a replayed or late status cannot supply; they are on the 1.0.1 list.

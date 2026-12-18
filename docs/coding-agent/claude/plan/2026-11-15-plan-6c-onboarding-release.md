@@ -620,3 +620,7 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - The glasses installer can meet a newer app whose version the glasses have not announced yet: it offers the bundled app, and the phone's check of the version after the upload says so; downgrades are refused by Android's own install rules.
 - The setup test alert replaces the band of a live approval only when the wearer resends it during setup.
 - Android CI reads the JUnit XML as the verdict and rejects missing, empty, all-skipped and broken-suite results; Gradle's own exit status is not the gate because of the two named GlassesFileStore failures.
+
+**Ninth rehearsal review (rc.31 commit 2be45d2f), fixed:** stopping the phone service ends an outbound pairing in flight.
+
+**Accepted, with the reason:** promotion reads the checklist rules from the dispatch checkout, which the owner controls and approves (GitHub Environment) at the moment of publishing; the Tailscale label for a MagicDNS dial, the settings test alert, and upstream shell APK assembly are as accepted above.
