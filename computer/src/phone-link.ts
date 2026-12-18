@@ -1344,7 +1344,8 @@ export class PhoneLink {
     this.options.logger.info("phone_link_thread_start", {
       provider: provider ?? (typeof rawProvider === "string" ? rawProvider.slice(0, 16) : "unknown"),
       ok: result.ok,
-      path: typeof requestedPath === "string" ? requestedPath.slice(0, 40) : "",
+      // The path is the peer's text: only its size is logged.
+      pathLength: typeof requestedPath === "string" ? requestedPath.length : 0,
       promptLength,
     });
     if (this.socket !== socket || socket.destroyed || !this.authenticated) {

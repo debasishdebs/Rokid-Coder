@@ -393,7 +393,6 @@ export function restoreSnapshot(locations: StateLocations, snapshotDir: string, 
     }
     if (behind !== undefined) {
       // What the replacement added behind a linked folder goes, then the saved bytes: no merge, and no silence.
-      if (lstatSync(saved).isDirectory()) rmSync(behind, { recursive: true, force: true });
       cpSync(saved, behind, { recursive: true, force: true, dereference: true });
     }
   }

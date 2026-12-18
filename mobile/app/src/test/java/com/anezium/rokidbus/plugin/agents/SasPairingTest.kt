@@ -176,42 +176,17 @@ class SasPairingTest {
         assertTrue(shown.confirm(true))
         assertEquals("sas_confirm", second.sent.last().getString("type"))
 
-        // The glasses card: the code it drew is the one a tap confirms.
+        // The glasses card shows the code and confirms nothing: a tap carries no identity for the draw the
+        // wearer saw, so the human confirms on the phone.
         val glassesAttempts = openModel()
         val drawn = Session(glassesAttempts)
         drawn.toCode()
         val card = card(glassesAttempts)
         card.start()
         card.card()
-        drawn.responder.disconnected()
-        val replacement = Session(glassesAttempts)
-        replacement.toCode()
+        now += 10_000L
         assertFalse(card.confirm())
-        assertFalse(replacement.types().contains("sas_confirm"))
-        card.card()
-        // A tap in the first moments of a new code may be aimed at what was on screen before it.
-        assertFalse(card.confirm())
-        now += 2_000L
-        card.card()
-        assertTrue(card.confirm())
-        assertEquals("sas_confirm", replacement.sent.last().getString("type"))
-
-        // A card whose delivery failed was never seen: a tap confirms nothing until a draw is delivered.
-        val unseenAttempts = openModel()
-        val unseen = Session(unseenAttempts)
-        unseen.toCode()
-        val unseenCard = card(unseenAttempts)
-        unseenCard.start()
-        unseenCard.card()
-        unseenCard.deliveryFailed()
-        assertFalse(unseenCard.confirm())
-        assertFalse(unseen.types().contains("sas_confirm"))
-        // The code is drawn again after the failure: it counts from that draw, not from the failed one.
-        now += 2_000L
-        unseenCard.card()
-        assertFalse(unseenCard.confirm())
-        now += 2_000L
-        assertTrue(unseenCard.confirm())
+        assertFalse(drawn.types().contains("sas_confirm"))
     }
 
     @Test
@@ -491,16 +466,19 @@ class SasPairingTest {
     }
 
     @Test
-    fun glasses_card_confirm_reaches_attempt() {
+    fun glasses_card_shows_the_code_and_only_the_phone_confirms_it() {
         val attempts = openModel()
         val session = Session(attempts)
         val code = session.toCode()
         val card = card(attempts)
         card.start()
         assertTrue(card.card().title.contains(code.take(3)))
-        now += 2_000L
-        assertTrue(card.confirm())
-        assertEquals("sas_confirm", session.sent.last().getString("type"))
+        assertFalse(card.confirm())
+        assertFalse(session.types().contains("sas_confirm"))
+        // The phone's own button confirms the same attempt.
+        val shown = ShownAttempt(attempts)
+        shown.render(attempts.state.value)
+        assertTrue(shown.confirm(true))
         assertTrue(session.sent.last().getBoolean("ok"))
     }
 }

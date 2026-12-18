@@ -234,6 +234,8 @@ export interface RestorePlan {
   legacy?: RetiredRecord;
   /** 6: the one start. */
   start?: { manifest: InstallManifest } | { legacy: RetiredRecord };
+  /** Runs after the state is back and before anything starts: phones forgotten since the snapshot go again. */
+  afterState?: () => void;
   label: string;
 }
 
@@ -273,6 +275,10 @@ export async function runRestore(ctx: SetupContext, plan: RestorePlan): Promise<
   if (plan.advertise) {
     const { file, previous } = plan.advertise;
     stateRestored = stopped && (await attempt("restoring the advertised endpoint", () => restoreAdvertiseBytes(file, previous))) && stateRestored;
+  }
+  if (plan.afterState && stateRestored) {
+    const afterState = plan.afterState;
+    stateRestored = await attempt("forgetting the phones forgotten since", () => afterState());
   }
   // 3
   const programRestored = await attempt("restoring the program files", () => {
@@ -731,27 +737,30 @@ export async function rollback(ctx: SetupContext): Promise<number> {
     const prior = previous.pluginSources?.[tool];
     if (cli && prior) plan.plugins[tool] = { cliPath: cli.path, prior, path: pluginPath };
   }
-  // The snapshot holds the phones as they were before the upgrade: one forgotten since must not come back trusted.
+  // The snapshot holds the phones as they were before the upgrade: one forgotten since must not come back trusted,
+  // and not for a moment either, so it is forgotten again before the previous agentd starts.
   const pinsFile = path.join(locations.stateDir, "tls", "phone-pins.json");
-  let pinsBefore: string[] | undefined;
   if (previous.manifest) {
+    let pinsBefore: string[] | undefined;
     try {
       pinsBefore = new PinStore(pinsFile).list();
     } catch {
       pinsBefore = undefined;
     }
+    if (pinsBefore) {
+      const before = pinsBefore;
+      plan.afterState = () => {
+        const restored = new PinStore(pinsFile);
+        for (const fingerprint of restored.list()) {
+          if (!before.includes(fingerprint)) restored.forget(fingerprint);
+        }
+      };
+    }
   }
   const problems = await runRestore(ctx, plan);
   for (const problem of problems) ctx.io.write(`  ${problem}\n`);
-  if (problems.length === 0) {
-    if (pinsBefore) {
-      const restored = new PinStore(pinsFile);
-      for (const fingerprint of restored.list()) {
-        if (!pinsBefore.includes(fingerprint)) restored.forget(fingerprint);
-      }
-    } else {
-      ctx.io.write("Your phones are paired as they were before the upgrade. If you forgot one since, forget it again: agentd phones forget.\n");
-    }
+  if (problems.length === 0 && !previous.manifest) {
+    ctx.io.write("Your phones are paired as they were before the upgrade. If you forgot one since, forget it again: agentd phones forget.\n");
   }
   if (problems.length > 0) {
     // The manifest still names this install and its previous, so running rollback again retries every restore.
