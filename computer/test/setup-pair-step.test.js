@@ -8,6 +8,7 @@ function terminal() {
   const out = [];
   const lines = [];
   let waiter;
+  let lastAt = 0;
   const confirmed = [];
   let handler;
   let stopped = 0;
@@ -17,15 +18,27 @@ function terminal() {
     stopped: () => stopped,
     io: {
       write: (text) => out.push(text),
-      readLine: () => (lines.length ? Promise.resolve(lines.shift()) : new Promise((resolve) => (waiter = resolve))),
+      readLine: () => {
+        if (lines.length) {
+          const entry = lines.shift();
+          lastAt = entry.at;
+          return Promise.resolve(entry.line);
+        }
+        return new Promise((resolve) => (waiter = resolve));
+      },
+      lastLineAt: () => lastAt,
+      discardTyped: () => {
+        lines.length = 0;
+      },
     },
     type(line) {
       if (waiter) {
         const resolve = waiter;
         waiter = undefined;
+        lastAt = Date.now();
         resolve(line);
       } else {
-        lines.push(line);
+        lines.push({ line, at: Date.now() });
       }
     },
     watch: (onStatus) => {
@@ -173,4 +186,46 @@ test("a_released_line_reader_leaves_the_terminal_to_a_child_that_inherits_it", a
   await new Promise((resolve) => parent.on("exit", resolve));
   assert.match(out, /setup read: menu answer/);
   assert.match(out, /^y$/m, "the child got the line typed after setup let go");
+});
+
+test("a_line_typed_before_a_code_was_on_screen_never_answers_it", async () => {
+  const t = terminal();
+  const done = pairStep(async () => 1, t.io, t.watch);
+  await tick();
+  t.status({ attempt: "a1", state: "AWAITING_CONFIRM", code: "111111" });
+  await tick();
+  t.type("y"); // the person compares the first code
+  t.type("y"); // a second y, typed ahead in the same breath and buffered
+  await tick();
+  t.status({ attempt: "a1", state: "ABORTED", reason: "mismatch" });
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  t.status({ attempt: "a2", state: "AWAITING_CONFIRM", code: "222222" });
+  await tick();
+  assert.deepEqual(t.confirmed, [["a1", true]], "the buffered y did not confirm the second code");
+  t.type("y");
+  await tick();
+  assert.deepEqual(t.confirmed, [["a1", true], ["a2", true]]);
+  t.status({ attempt: "a2", state: "PINNED" });
+  assert.equal(await done, "paired");
+});
+
+test("input_buffered_before_a_code_appears_is_dropped_when_it_does", async () => {
+  const t = terminal();
+  const done = pairStep(async () => 1, t.io, t.watch);
+  await tick();
+  // Two lines typed in the same breath at the menu: the first is read, the second waits in the buffer.
+  t.type("x");
+  t.type("y");
+  await tick();
+  t.status({ attempt: "a1", state: "AWAITING_CONFIRM", code: "111111" });
+  await tick();
+  assert.deepEqual(t.confirmed, [], "a y typed before the code was on screen confirms nothing");
+  t.type("n");
+  await tick();
+  assert.deepEqual(t.confirmed, [["a1", false]]);
+  t.status({ attempt: "a1", state: "ABORTED", reason: "mismatch" });
+  await tick();
+  t.type("l");
+  assert.equal(await done, "later");
 });

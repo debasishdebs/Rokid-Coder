@@ -18,6 +18,10 @@ export interface PairIo {
   write(text: string): void;
   /** The next line typed, or undefined at end of input. */
   readLine(): Promise<string | undefined>;
+  /** When the line last returned was typed: a line typed before a code was on screen is not its answer. */
+  lastLineAt?(): number;
+  /** Drops lines typed and not yet read, when a code appears: they were typed for something else. */
+  discardTyped?(): void;
 }
 
 /** Listens to agentd's pairing status while the prompt waits (`watchPairStatus`). */
@@ -37,7 +41,7 @@ export function runAgentdPair(bundleDir: string, env: NodeJS.ProcessEnv): Promis
 }
 
 type Event =
-  | { kind: "line"; text: string | undefined }
+  | { kind: "line"; text: string | undefined; at: number }
   | { kind: "code"; attempt: string; code: string }
   | { kind: "aborted"; reason: string }
   | { kind: "paired" };
@@ -60,13 +64,13 @@ async function promptWhileWatching(io: PairIo, watch: WatchPairing | undefined):
       reading = true;
       void io.readLine().then((text) => {
         reading = false;
-        push({ kind: "line", text });
+        push({ kind: "line", text, at: io.lastLineAt?.() ?? Date.now() });
       });
     }
   };
   // An attempt is told about only once it was seen running: the first status on joining can be the last one's end.
   const live = new Set<string>();
-  let shown: { attempt: string; answered: boolean } | undefined;
+  let shown: { attempt: string; answered: boolean; at: number } | undefined;
   const watcher = watch?.((status) => {
     const attempt = status.attempt;
     if (status.state === "AWAITING_CONFIRM" && status.code && attempt) {
@@ -99,11 +103,15 @@ async function promptWhileWatching(io: PairIo, watch: WatchPairing | undefined):
         return "paired";
       }
       if (event.kind === "code") {
-        shown = { attempt: event.attempt, answered: false };
+        io.discardTyped?.();
+        shown = { attempt: event.attempt, answered: false, at: Date.now() };
         io.write(`\nPairing code: ${formatCode(event.code)} (${event.code})\n${CODE_QUESTION}`);
       } else if (event.kind === "aborted") {
         shown = undefined;
         io.write(`\n${ABORTED[event.reason] ?? "Pairing failed."}\n${MENU}`);
+      } else if (shown && !shown.answered && watcher && event.text !== undefined && event.at < shown.at) {
+        // Typed before this code was on screen (buffered input): never its answer.
+        io.write(`\nThat was typed before the code appeared, so it was ignored.\n${CODE_QUESTION}`);
       } else if (shown && !shown.answered && watcher) {
         const yes = typeof event.text === "string" && /^\s*y/i.test(event.text);
         shown.answered = true;

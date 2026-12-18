@@ -49,6 +49,9 @@ export interface SetupIo {
   /** The setup log only: where a waiting setup is, for a person or a CI job reading the log. */
   note(text: string): void;
   readLine(): Promise<string | undefined>;
+  /** When the line last returned was typed, for a prompt that must not take buffered input as an answer. */
+  lastLineAt?(): number;
+  discardTyped?(): void;
 }
 
 export interface Health {

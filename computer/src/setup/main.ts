@@ -142,6 +142,8 @@ function makeIo(home: string, options: { log: boolean; toStderr: boolean }): Set
       reader ??= new LineReader(process.stdin);
       return reader.next();
     },
+    lastLineAt: () => reader?.lastLineAt ?? Date.now(),
+    discardTyped: () => reader?.discard(),
     close: () => reader?.close(),
     // A child that inherits the terminal reads it itself: setup's reader lets go of stdin until it asks again.
     release: () => {

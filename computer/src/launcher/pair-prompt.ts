@@ -21,6 +21,9 @@ const POLL_MS = 1000;
 export class LineReader {
   private buffer = "";
   private lines: Array<string | undefined> = [];
+  private stamps: number[] = [];
+  /** When the line `next` last returned was typed (arrived), not when it was asked for. */
+  lastLineAt = 0;
   private waiter?: (line: string | undefined) => void;
   private readonly onData = (chunk: string): void => {
     this.buffer += chunk;
@@ -39,10 +42,26 @@ export class LineReader {
     stream.resume();
   }
 
+  /** Drops every line typed and not yet read: input buffered before a prompt is not its answer. */
+  discard(): void {
+    this.lines = this.lines.filter((line) => line === undefined);
+    this.stamps = [];
+    while (this.stamps.length < this.lines.length) this.stamps.push(Date.now());
+  }
+
   /** The next line, or undefined once stdin has ended. */
   next(): Promise<string | undefined> {
     const queued = this.lines.length > 0;
-    return queued ? Promise.resolve(this.lines.shift()) : new Promise((resolve) => (this.waiter = resolve));
+    if (queued) {
+      this.lastLineAt = this.stamps.shift() ?? Date.now();
+      return Promise.resolve(this.lines.shift());
+    }
+    return new Promise((resolve) => {
+      this.waiter = (line) => {
+        this.lastLineAt = Date.now();
+        resolve(line);
+      };
+    });
   }
 
   close(): void {
@@ -58,6 +77,7 @@ export class LineReader {
       waiter(line);
     } else {
       this.lines.push(line);
+      this.stamps.push(Date.now());
     }
   }
 }
