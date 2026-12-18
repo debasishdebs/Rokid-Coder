@@ -93,9 +93,28 @@ test("restore_puts_back_the_bytes_behind_a_symlinked_state_folder", async (t) =>
   fs.writeFileSync(pins, "migrated to the new format");
   fs.writeFileSync(path.join(elsewhere, "made-by-the-new-daemon.pem"), "new");
   restoreSnapshot(locations, dir, NOW);
-  assert.ok(!fs.existsSync(path.join(elsewhere, "made-by-the-new-daemon.pem")), "what the replacement added behind the link is gone");
+  assert.ok(fs.existsSync(path.join(elsewhere, "made-by-the-new-daemon.pem")), "a file added behind the link is never deleted: it may be the user's");
   assert.ok(fs.lstatSync(tlsLink).isSymbolicLink(), "the link is back");
   assert.deepEqual(fs.readFileSync(pins), before, "the bytes behind it are the 0.8.0 ones again");
+});
+
+test("state_check_reads_the_pins_when_both_state_locations_are_one_folder", async (t) => {
+  const world = makeWorld(t);
+  await world.seed08();
+  const before = stateLocations(world.home, world.env);
+  // One folder holds both the agentd config and the Rokid Coder state.
+  fs.cpSync(path.join(before.stateDir, "tls"), path.join(before.nexusDir, "tls"), { recursive: true });
+  const configFile = path.join(before.nexusDir, "config.json");
+  const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
+  config.rokidCoder = { ...(config.rokidCoder || {}), stateDir: before.nexusDir };
+  fs.writeFileSync(configFile, JSON.stringify(config));
+  const locations = stateLocations(world.home, world.env);
+  assert.equal(locations.stateDir, locations.nexusDir);
+  const dir = newSnapshotDir(locations, "0.8.0", NOW);
+  writeSnapshot(locations, dir, "0.8.0", NOW);
+  const result = await checkSnapshot(dir);
+  assert.equal(result.ok, true);
+  assert.ok(result.pins >= 1, "the pins in the shared folder were read, not an empty folder");
 });
 
 test("state_check_never_writes_through_a_symlink_in_the_snapshot", async (t) => {

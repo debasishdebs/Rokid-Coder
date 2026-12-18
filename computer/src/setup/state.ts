@@ -287,7 +287,9 @@ export async function checkSnapshot(snapshotDir: string): Promise<CheckResult> {
       ? (JSON.parse(readFileSync(configFile, "utf8")) as Record<string, unknown>)
       : {};
     const rokidCoder = record.rokidCoder && typeof record.rokidCoder === "object" ? record.rokidCoder : {};
-    record.rokidCoder = { ...rokidCoder, stateDir: state };
+    // When the two state locations were one folder the snapshot has a single root: its files are the state too.
+    const shared = readInventory(snapshotDir).roots.state === undefined;
+    record.rokidCoder = { ...rokidCoder, stateDir: shared ? nexus : state };
     writeFileSync(configFile, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
     const config = ensureConfig(nexus);
     const tlsDir = path.join(config.rokidCoder.stateDir, "tls");
@@ -393,7 +395,6 @@ export function restoreSnapshot(locations: StateLocations, snapshotDir: string, 
     }
     if (behind !== undefined) {
       // What the replacement added behind a linked folder goes, then the saved bytes: no merge, and no silence.
-      if (lstatSync(saved).isDirectory()) rmSync(behind, { recursive: true, force: true });
       cpSync(saved, behind, { recursive: true, force: true, dereference: true });
     }
   }

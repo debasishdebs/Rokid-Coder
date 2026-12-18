@@ -12,7 +12,6 @@ import com.anezium.rokidbus.client.plugin.NexusNoticeUpdate
 import com.anezium.rokidbus.client.plugin.NexusReader
 import com.anezium.rokidbus.client.plugin.NexusReaderSegment
 import com.anezium.rokidbus.client.plugin.NexusReaderSegmentKind
-import com.anezium.rokidbus.client.plugin.NexusSdkResult
 import com.anezium.rokidbus.client.plugin.NexusRowTone
 import com.anezium.rokidbus.phone.GlassesDeviceInfo
 import com.anezium.rokidbus.phone.GlassesSurface
@@ -423,8 +422,6 @@ class AgentsCore(
     }
 
     override fun onSurfaceRejected(code: String) {
-        // The hub took a draw and then refused it: a pairing code on it was never seen, and a tap confirms nothing.
-        glassesPairing.deliveryFailed()
         onSurfaceRejected?.invoke(code)
     }
 
@@ -1172,9 +1169,7 @@ class AgentsCore(
             digestGate.markPushed()
             lastPushedBoard = board
         }
-        val sent = if (show) activeSurface.showCard(card) else activeSurface.updateCard(card)
-        // A card that did not reach the glasses may have carried a pairing code the wearer never saw.
-        if (sent != NexusSdkResult.SENT) glassesPairing.deliveryFailed()
+        if (show) activeSurface.showCard(card) else activeSurface.updateCard(card)
     }
 
     /** A held change must still reach the glasses when no other traffic comes to carry it. */

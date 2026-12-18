@@ -245,13 +245,13 @@ class AgentsConfigStore internal constructor(
      * False, with nothing written, when [agentdPairingRefusal] turns [config] away.
      * A non-null [config] is a pairing the wearer just made, so it counts as a use.
      */
-    fun saveAgentd(config: AgentdConfig?, enabled: Boolean): Boolean {
+    fun saveAgentd(config: AgentdConfig?, enabled: Boolean, forgetTrust: Boolean = true): Boolean {
         synchronized(STORE_LOCK) {
             if (config != null && agentdPairingRefusal(config) != null) return false
             val current = load().agentd
             val forgottenName = prefs.getString(KEY_AGENTD_NAME, null)
             // One pairing, both transports (6a-R3): forgetting the slot forgets its machine's PhoneLink trust too.
-            if (config == null) prefs.getString(KEY_AGENTD_MACHINE_ID, null)?.let(::forgetMachine)
+            if (config == null && forgetTrust) prefs.getString(KEY_AGENTD_MACHINE_ID, null)?.let(::forgetMachine)
             prefs.edit().apply {
                 putBoolean(KEY_AGENTD_ENABLED, enabled)
                 // A different computer, or none: what the old one proved is not this one's.
@@ -812,7 +812,7 @@ class AgentsConfigStore internal constructor(
             val slotIsIts = slotBelongsTo(machineId)
             // The credentials that dial go first: a process that dies between the two writes is left with trust
             // records and no slot (nothing to dial), never a slot that still dials a computer already forgotten.
-            if (slotIsIts) saveAgentd(null, load().agentdEnabled)
+            if (slotIsIts) saveAgentd(null, load().agentdEnabled, forgetTrust = false)
             forgetMachine(machineId)
         }
     }

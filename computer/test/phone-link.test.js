@@ -724,7 +724,7 @@ test("authenticated thread_start frames validate and round-trip with ids echoed"
       assert.equal(serializedLogs.includes(prompt), false);
     }
     assert.ok(attemptLogs.every((entry) => typeof entry.meta.promptLength === "number"));
-    assert.ok(attemptLogs.every((entry) => entry.meta.path.length <= 40));
+    assert.ok(attemptLogs.every((entry) => entry.meta.path === undefined && typeof entry.meta.pathLength === "number"), "the path is not logged, only its length");
   } finally {
     link.stop();
     store.dispose();

@@ -435,6 +435,7 @@ export class Typist {
     if (
       !this.input.holding &&
       !this.draftBlocks() &&
+      !this.screenBlocks() &&
       now - this.lastOutputAt >= OUTPUT_QUIET_MS &&
       this.ready(active.cmd.notBefore)
     ) {
@@ -443,6 +444,12 @@ export class Typist {
       this.settle(active, this.draftBlocks() ? "laptop_draft" : "busy");
       this.end(active);
     }
+  }
+
+  /** A dialog, a question or a permission prompt is on the launcher's own screen: nothing is typed into it. */
+  private screenBlocks(): boolean {
+    const bg = this.options.bg;
+    return bg !== undefined && (showsDialog(bg.screen) || probe(bg.screen).kind === "blocked");
   }
 
   /** The key stream says draft and the screen does not positively say the box is empty. */

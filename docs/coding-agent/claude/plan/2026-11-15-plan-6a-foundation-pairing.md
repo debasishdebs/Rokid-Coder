@@ -396,3 +396,7 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - Forgetting a computer on Android writes the outbound slot and the trust records as two preference writes: the slot goes first, so an interruption leaves trust records and nothing to dial.
 - The pairing-armed flag after a failed QR dial has no deadline of its own; the two-minute window, the second-peer abort and the two confirmations bound it.
 - A new-thread prompt goes over every connected link: Rokid Coder 1.0 supports one paired computer (the release notes' Known limits); a second computer is a 1.1 feature.
+
+**Eighth rehearsal review (rc.30 commit a47ea852), fixed:** the glasses card shows the pairing code and confirms nothing (the human confirms on the phone, as plan T5 says; this replaces the owner decision recorded earlier, which is withdrawn: a tap carries no identity for the draw the wearer saw); forgetting a computer clears the outbound slot in its own write before any trust record; a new-thread prompt leaves on one link only; agentd logs the length of a `thread_start` path, never its text.
+
+**Accepted, with the reason:** the Android pairing-armed flag after a failed QR dial has no deadline of its own (the two-minute window, the second-peer abort and both confirmations bound it); the release dex check's class-name patterns are a regression gate over the upstream store code, which the dependency split keeps out of the product APK.

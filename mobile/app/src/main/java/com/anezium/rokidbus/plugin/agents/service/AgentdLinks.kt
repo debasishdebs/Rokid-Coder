@@ -338,8 +338,11 @@ internal class AgentdLinks(context: Context) : CoderCommands {
     }
 
     override fun requestThreadStart(requestId: String, provider: AgentProvider, path: String, prompt: String) {
-        agentdClient.requestThreadStart(requestId, provider, path, prompt)
-        linkServer.requestThreadStart(requestId, provider, path, prompt)
+        // One link carries it: a prompt and a project path go to one computer, never to a second one that happens
+        // to be linked too. The dialled link first, as the other requests prefer it.
+        if (agentdClient.requestThreadStart(requestId, provider, path, prompt) != AgentdWire.Result.Sent) {
+            linkServer.requestThreadStart(requestId, provider, path, prompt)
+        }
     }
 
     /**
