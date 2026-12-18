@@ -189,7 +189,7 @@ open class PairingAttemptsModel internal constructor(
      * spent. Decided under the lock, aborted outside it (see [begin]).
      */
     fun abortActive(reason: String) {
-        val running = synchronized(this) { current?.takeIf { it.active } }
+        val running = synchronized(this) { current?.takeIf { it.abortable } }
         running?.abort(reason)
     }
 
@@ -257,10 +257,13 @@ internal class SasResponder(
     private var code: String? = null
     private var localConfirmed = false
     private var remoteConfirmed = false
-    private var stored: PairingRecord? = null
+    @Volatile private var stored: PairingRecord? = null
 
     /** Read without the lock, so the attempts model can ask while another thread holds it. */
     val active: Boolean get() = state != AttemptState.PINNED && state != AttemptState.ABORTED
+
+    /** Still endable by the wearer or the service: not aborted, and no credentials stored yet (PINNED waits for them). */
+    val abortable: Boolean get() = state != AttemptState.ABORTED && stored == null
 
     @Synchronized
     fun receive(line: String) {

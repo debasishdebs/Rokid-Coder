@@ -203,6 +203,20 @@ class SasPairingTest {
     }
 
     @Test
+    fun abort_active_also_ends_an_attempt_both_sides_confirmed_but_whose_credentials_are_not_stored() {
+        val attempts = openModel()
+        val session = Session(attempts)
+        session.toCode()
+        val shown = ShownAttempt(attempts)
+        shown.render(attempts.state.value)
+        assertTrue(shown.confirm(true))
+        session.frame("sas_confirm", "ok" to true)
+        assertEquals(AttemptState.PINNED, attempts.state.value?.state)
+        attempts.abortActive("stopped")
+        assertEquals(AttemptState.ABORTED, attempts.state.value?.state)
+    }
+
+    @Test
     fun sas_vectors_match_on_node_and_kotlin() {
         val sas = vectors.getJSONArray("sas")
         for (index in 0 until sas.length()) {
