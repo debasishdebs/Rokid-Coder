@@ -930,3 +930,12 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 **Accepted, with the reason:**
 - A typed `y` for a code the person has not compared: the phone must still confirm, and a line is only ever the answer to the prompt on screen when it is processed.
 - The macOS installer workflow asserts the Claude plugin outcome; the unit tests check both CLIs' forwarder bytes, and the device rows run the real CLIs.
+
+**Eighth rehearsal review (rc.30 commit a47ea852), fixed:** rollback to a 1.x install forgets the phones forgotten since the snapshot before the previous agentd starts (rollback to 0.8.0 says to forget them again); restoring a symlinked state folder puts the saved bytes back and never deletes a file behind the link (a file added there since is kept, because it may be the user's); a snapshot whose two state locations were one folder has its pins checked.
+
+**Accepted, with the reason:**
+- The persisted `NEXUS_AGENTD_STATE_DIR` is read by the `agentd` wrapper at login; `rokid-setup` itself reads the environment it is run in, as it always did.
+- Plugin sync journals the prior registration it could read; a first status read that fails and a second that succeeds is a CLI that answers inconsistently, and setup says so in its warnings.
+- macOS pruning treats a manifest it cannot read as absent only for a user whose home it cannot read; a stale handoff blocks only the system-wide uninstall, which says why and offers `--force`.
+- Explicit rollback is not journaled: it is rerun by the same command until it finishes, and the manifest still names the install while it does.
+- The stale-lock takeover reads and removes in two steps; a second setup starting in that microsecond is not guarded, and the lock is advisory for a person running setup by hand.

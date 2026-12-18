@@ -561,7 +561,7 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - A pin recovered by hello finishes the terminal's wait (see 6a).
 
 **Decided, for the owner to confirm:**
-- A new pairing is confirmed by an explicit tap on the phone **or on the glasses' pairing card**, never by a frame and never by the computer alone. The glasses card shows the same code as the computer and the phone, and the tap is the human comparing them; the phone's attempt model is the one object both screens answer. (The plan's T5 wording says the phone.)
+- WITHDRAWN (see the eighth rehearsal in plan 6a): a new pairing is confirmed by an explicit tap on the phone only; the glasses card shows the code.
 
 **Accepted, with the reason:**
 - A failed Screen reply whose prompt cannot be read back drops the keystrokes the launcher held during it rather than typing them into a screen that may be showing a dialog; the user retypes.
@@ -613,3 +613,10 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - The onboarding test alert replaces the band of a live approval: it is sent during setup, before any session is being used.
 - A Tailscale link dialled by a MagicDNS name shows "Installed" until the status next resolves it: the label only.
 - Upstream shell assembly: see above; the release job's signed-APK checks build the product APKs, and the shells' unit suites run in CI.
+
+**Eighth rehearsal review (rc.30 commit a47ea852), fixed:** `/compact` and `/model` are not typed while a dialog, question or permission prompt is on the launcher's screen.
+
+**Accepted, with the reason:**
+- The glasses installer can meet a newer app whose version the glasses have not announced yet: it offers the bundled app, and the phone's check of the version after the upload says so; downgrades are refused by Android's own install rules.
+- The setup test alert replaces the band of a live approval only when the wearer resends it during setup.
+- Android CI reads the JUnit XML as the verdict and rejects missing, empty, all-skipped and broken-suite results; Gradle's own exit status is not the gate because of the two named GlassesFileStore failures.
