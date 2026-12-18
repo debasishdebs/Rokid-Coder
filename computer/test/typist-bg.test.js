@@ -173,6 +173,19 @@ test("the_paste_text_is_sanitised_like_every_other_text", async () => {
   assert.deepEqual(t.pty.writes, [PASTE("go[201~now")]);
 });
 
+test("compact_and_model_are_not_typed_while_a_dialog_is_on_the_screen", async () => {
+  for (const command of [{ command: "compact" }, { command: "model", model: "sonnet" }]) {
+    const t = setup({ file: "idle" });
+    t.session.statusUpdatedAt = t.clock.now() - 10_000;
+    // A permission dialog is up although the file says idle and the output has gone quiet.
+    t.draw("\x1b[2J\x1b[HBash command\r\n  rm -rf build\r\nDo you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n  esc to cancel");
+    const box = track(t.typist.run({ cmdId: "c9", gen: 1, bgReply: false, ...command }));
+    await t.advance(1500);
+    assert.deepEqual(t.pty.writes, [], `${command.command} was typed into a dialog`);
+    void box;
+  }
+});
+
 test("text_that_becomes_a_command_once_sanitised_is_never_typed", async () => {
   for (const text of ["\x01/clear", "\x1b!rm -rf x", "  /exit", "\u0085/model"]) {
     const t = setup();
