@@ -222,6 +222,8 @@ internal class AgentdLinks(context: Context) : CoderCommands {
         networkWatcher.stop()
         temporaryAgentd?.cancel()
         windowWatch?.cancel()
+        // The service is stopping: a pairing in flight ends with it, whatever was already confirmed.
+        PairingAttempts.abortActive("stopped")
         agentdClient.stop(clearSessions = true)
         linkServer.stop(clearSessions = true)
         httpClient.dispatcher.executorService.shutdown()

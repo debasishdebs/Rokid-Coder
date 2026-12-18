@@ -164,6 +164,12 @@ class NewThreadActivity : Activity() {
             showHint("$machineName is not connected right now.")
             return
         }
+        // The request leaves on the phone's one link and names no computer: with two paired it could start the
+        // thread on the other one. One computer is what 1.0 supports, and a new thread says so.
+        if (configStore.trustedMachines().size > 1) {
+            showHint("Starting a thread works with one paired computer. Forget the other computer in Settings first.")
+            return
+        }
         val requestId = UUID.randomUUID().toString()
         pendingRequestId = requestId
         setBusy(true)

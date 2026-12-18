@@ -939,3 +939,7 @@ The safety pass of 2026-12-17 and its triage are in `docs/coding-agent/codex/rev
 - macOS pruning treats a manifest it cannot read as absent only for a user whose home it cannot read; a stale handoff blocks only the system-wide uninstall, which says why and offers `--force`.
 - Explicit rollback is not journaled: it is rerun by the same command until it finishes, and the manifest still names the install while it does.
 - The stale-lock takeover reads and removes in two steps; a second setup starting in that microsecond is not guarded, and the lock is advisory for a person running setup by hand.
+
+**Ninth rehearsal review (rc.31 commit 2be45d2f), fixed:** a retried recovery stops the previous agentd before it restores state under it; rollback forgets every restored phone when the live pins cannot be read; the pairing prompt ignores a line typed before its code was on screen and drops buffered lines when a code appears.
+
+**Accepted, with the reason:** a `~/.nexus-agentd` that is a symlink to `~/.rokid-coder` (overlapping roots) is not a supported layout; recovery of a retired 0.8.0 job that was stopped before setup starts it once more, and the user sees the 0.8.0 agent running as they had before the setup began; a stale installer handoff keeps its bundle until the next setup, a few hundred megabytes at most.

@@ -49,6 +49,9 @@ export interface SetupIo {
   /** The setup log only: where a waiting setup is, for a person or a CI job reading the log. */
   note(text: string): void;
   readLine(): Promise<string | undefined>;
+  /** When the line last returned was typed, for a prompt that must not take buffered input as an answer. */
+  lastLineAt?(): number;
+  discardTyped?(): void;
 }
 
 export interface Health {
@@ -338,7 +341,7 @@ export async function runRestore(ctx: SetupContext, plan: RestorePlan): Promise<
   return problems;
 }
 
-function restorePlanFromJournal(journal: Journal): RestorePlan {
+export function restorePlanFromJournal(journal: Journal): RestorePlan {
   const steps = journal.steps;
   const previous = journal.previousManifest;
   const retired = steps[3]?.retiredLegacy;
@@ -350,6 +353,9 @@ function restorePlanFromJournal(journal: Journal): RestorePlan {
     label: previous ? previous.version : retired ? `your ${retired.version ?? journal.legacyVersion ?? "earlier"} setup` : "how this computer was before setup",
   };
   if (steps[9]) plan.stop = journal.newManifest;
+  // A recovery that was retried may find the previous agentd already running again (the one before it started it):
+  // the state is never restored under a running daemon.
+  else if (steps[4] && previous) plan.stop = previous;
   if (steps[4]) plan.snapshot = steps[4].snapshot;
   if (step5) {
     plan.wrappers = step5.wrappers;
@@ -747,15 +753,14 @@ export async function rollback(ctx: SetupContext): Promise<number> {
     } catch {
       pinsBefore = undefined;
     }
-    if (pinsBefore) {
-      const before = pinsBefore;
-      plan.afterState = () => {
-        const restored = new PinStore(pinsFile);
-        for (const fingerprint of restored.list()) {
-          if (!before.includes(fingerprint)) restored.forget(fingerprint);
-        }
-      };
-    }
+    // Which phones were forgotten since is unknown when the live pins cannot be read: none comes back trusted then.
+    const before = pinsBefore;
+    plan.afterState = () => {
+      const restored = new PinStore(pinsFile);
+      for (const fingerprint of restored.list()) {
+        if (before === undefined || !before.includes(fingerprint)) restored.forget(fingerprint);
+      }
+    };
   }
   const problems = await runRestore(ctx, plan);
   for (const problem of problems) ctx.io.write(`  ${problem}\n`);

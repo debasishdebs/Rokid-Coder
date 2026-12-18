@@ -728,3 +728,17 @@ test("recovery_does_not_start_the_previous_agentd_when_the_program_files_could_n
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a_retried_recovery_stops_the_previous_agentd_before_it_restores_state_under_it", () => {
+  const { restorePlanFromJournal } = require("../dist/setup/orchestrator.js");
+  const previous = { version: "1.0.0-test.1", bundleDir: "/p" };
+  const journal = {
+    steps: { 4: { snapshot: "/snap" }, 8: { plugins: {} } },
+    previousManifest: previous,
+    newManifest: { version: "1.0.0-test.2", bundleDir: "/n" },
+    locations: { home: "/h", nexusDir: "/h/.nexus-agentd", stateDir: "/h/.rokid-coder", programDir: "/h/.rokid-coder" },
+  };
+  assert.equal(restorePlanFromJournal(journal).stop, previous, "step 8 failed, nothing started: the previous one may be what runs now");
+  journal.steps[9] = { started: true };
+  assert.equal(restorePlanFromJournal(journal).stop, journal.newManifest, "after step 9 it is the replacement that runs");
+});
