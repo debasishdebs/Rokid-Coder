@@ -926,6 +926,20 @@ test("a_claude_transcript_error_pushes_an_error_alert_only_for_attached_sessions
   );
 });
 
+test("an_error_alert_ends_when_its_session_works_again_and_is_not_sent_as_a_reminder", async () => {
+  await withDaemon(
+    { transport: "wshub", tls: true, attached: [{ provider: "claude", id: "s1" }] },
+    async ({ daemon, phone }) => {
+      daemon.phoneV2.onClaudeError("s1", "usage limit reached");
+      const alert = await phone.waitFor("alert", (f) => f.kind === "error");
+      // The session recovers: a turn finishes.
+      daemon.phoneV2.onClaudeStop("s1");
+      const closed = await phone.waitFor("alert_closed", (f) => f.id === alert.id);
+      assert.ok(closed, "the error alert was ended, not left to be reminded");
+    },
+  );
+});
+
 test("heading_is_read_from_a_transcript_attached_mid_conversation", async () => {
   await withDaemon({ transport: "wshub", tls: true }, async ({ claudeDir }) => {
     const file = path.join(claudeDir, "projects", "-work-demo", "mid.jsonl");

@@ -129,11 +129,14 @@ internal class GlassesInstallController(
                 return
             }
             val result = installer.install(copy, expected, forced) { progress -> _state.value = GlassesInstallState.Installing(progress) }
+            // Replacing the app by one of the same version makes the glasses report a failure although they took it
+            // (seen on the device): when a forced push finds the expected version in place, that is the answer.
+            val sameVersionInPlace = result is InstallResult.Failed && forced && installer.installedVersion() == expected.versionCode
             _state.value = when (result) {
                 InstallResult.Installed, InstallResult.AlreadyCurrent -> GlassesInstallState.UpToDate
                 InstallResult.NewerOnGlasses -> GlassesInstallState.NewerOnGlasses
                 InstallResult.Cancelled -> before
-                is InstallResult.Failed -> GlassesInstallState.Failed(result.reason)
+                is InstallResult.Failed -> if (sameVersionInPlace) GlassesInstallState.UpToDate else GlassesInstallState.Failed(result.reason)
             }
         } finally {
             withContext(io) { copy.delete() }

@@ -460,6 +460,8 @@ export class SessionStore {
     for (const record of this.records.values()) {
       if (
         record.session.status === "working" &&
+        // A session waiting on a person (an approval or a question is open) is not stalled: it is waiting.
+        !record.session.pendingRequest &&
         now - record.session.lastActivityAt > STALLED_AFTER_MS
       ) {
         record.session.status = "error";
