@@ -260,6 +260,32 @@ test("agentd_pair_answered_n_aborts_as_mismatch", async () => {
   });
 });
 
+test("agentd_pair_straight_after_a_mismatch_waits_for_its_own_phone_instead_of_quitting_on_the_old_end", async () => {
+  await withDaemon({ transport: "wshub" }, async ({ wsPort, coderDir }) => {
+    // First pairing: the computer says no, so it ends as a mismatch.
+    const first = runCli(coderDir, ["pair"]);
+    await first.until("Pairing window open");
+    const phoneOne = await sasPhone(wsPort, "after-mismatch-1");
+    await first.until("[y/N]");
+    first.child.stdin.write("\n");
+    await phoneOne.closed;
+    assert.notEqual(await first.exited, 0);
+
+    // A second `agentd pair` joins and is told the last status: the old mismatch. That is not its window's end.
+    const run = runCli(coderDir, ["pair"]);
+    await run.until("Pairing window open");
+    await settle(400);
+    assert.equal(run.out.includes("did not match"), false, "it printed the previous attempt's ending");
+    assert.equal(run.child.exitCode, null, "it quit on the previous attempt's ending");
+    const phone = await sasPhone(wsPort, "after-mismatch-2");
+    await run.until("[y/N]");
+    phone.confirm(true);
+    run.child.stdin.write("y\n");
+    await run.until("Paired ✓");
+    assert.equal(await run.exitedWithin(), 0);
+  });
+});
+
 test("qr_v2_has_no_secrets_and_still_requires_sas", async () => {
   const fp = "AB:".repeat(31) + "AB";
   const line = JSON.parse(pairingPayload({ machineName: "pc", wsPort: 8792, token: "TOKEN-X", tailnetDiscovery: false }, fp));

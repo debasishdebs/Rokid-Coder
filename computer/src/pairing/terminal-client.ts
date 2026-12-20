@@ -197,10 +197,17 @@ export function confirmInTerminal(options: TerminalPairingOptions): Promise<Term
       send({ type: "pair_open" });
     };
 
+    // The attempts seen running in THIS window. agentd replays the last status when a client joins, and that can be
+    // the end of an earlier attempt (a mismatch a minute ago): it is not this window's, and never ends it.
+    const running = new Set<string>();
     const onStatus = (status: Record<string, unknown>): void => {
       const state = typeof status.state === "string" ? status.state : "";
+      if ((state === "ABORTED" || state === "PINNED") && !(typeof status.attempt === "string" && running.has(status.attempt))) {
+        return;
+      }
       if (typeof status.attempt === "string") {
         attempt = status.attempt;
+        if (state !== "ABORTED" && state !== "PINNED") running.add(status.attempt);
       }
       if (!opened) {
         opened = true;
