@@ -48,6 +48,13 @@ class ChimePlayerTest {
     @Test
     fun chime_tone_follows_the_sample_rate() {
         assertEquals(8_000 * 70 / 1000 + 8_000 * 110 / 1000, ChimeTone.pcm(8_000).size)
+
+        // The Bluetooth track gets the chime inside silence, so a stream that is still starting does not swallow it.
+        val padded = ChimeTone.padded(8_000)
+        assertEquals(8_000 * 600 / 1000 + ChimeTone.pcm(8_000).size + 8_000 * 200 / 1000, padded.size)
+        assertTrue("the lead-in is silent", padded.take(8_000 * 600 / 1000).all { it.toInt() == 0 })
+        assertTrue("the tail is silent", padded.takeLast(8_000 * 200 / 1000).all { it.toInt() == 0 })
+        assertTrue("the notes are in the middle", padded.any { abs(it.toInt()) > 8_000 })
     }
 
     @Test
