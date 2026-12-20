@@ -115,6 +115,8 @@ export interface PhoneV2Deps {
   logger: Logger;
   now?: () => number;
   tickMs?: number;
+  /** The least time between two Done cards of one session; Dones in between become one, with the latest text. 0: off. */
+  doneMinIntervalMs?: number;
 }
 
 /** `consumed`: it took effect before it failed (a launcher typed it), so its msgId stays spent. */
@@ -155,6 +157,9 @@ export class PhoneV2 {
   private readonly doneAlerts = new Map<SessionKey, string>();
   /** The open error alert of each session: it ends when the session shows it is working again. */
   private readonly errorAlerts = new Map<SessionKey, string>();
+  /** When each session's last Done card was raised, and the timer that raises the one held back after it. */
+  private readonly doneShownAt = new Map<SessionKey, number>();
+  private readonly doneHeld = new Map<SessionKey, NodeJS.Timeout>();
   private readonly lastError = new Map<string, string>();
   private readonly expiredApprovalAlerts = new Set<string>();
   private readonly now: () => number;
@@ -195,6 +200,10 @@ export class PhoneV2 {
     for (const off of this.unsubscribe.splice(0)) {
       off();
     }
+    for (const timer of this.doneHeld.values()) {
+      clearTimeout(timer);
+    }
+    this.doneHeld.clear();
   }
 
   /** The frame observer ApprovalManager reports to; pass it as the manager's `observer`. */
@@ -415,6 +424,12 @@ export class PhoneV2 {
   /** The wearer typed at the laptop: a Done nobody read is old news, held or not. */
   onLaptopPrompt(sessionId: string): void {
     this.clearError(sessionKeyOf("claude", sessionId));
+    // A Done held back for the rate limit is old news once the wearer types.
+    const held = this.doneHeld.get(sessionKeyOf("claude", sessionId));
+    if (held) {
+      clearTimeout(held);
+      this.doneHeld.delete(sessionKeyOf("claude", sessionId));
+    }
     const alertId = this.doneAlerts.get(sessionKeyOf("claude", sessionId));
     if (alertId) {
       this.alerts.withdraw(alertId);
@@ -443,6 +458,27 @@ export class PhoneV2 {
   }
 
   private onDone(key: SessionKey): void {
+    // A session whose subagents keep reporting back ends a turn every few minutes: its Dones are rate limited,
+    // the first at once and the rest as one card with the latest text when the interval is over.
+    const gap = this.deps.doneMinIntervalMs ?? 0;
+    const now = (this.deps.now ?? Date.now)();
+    const last = this.doneShownAt.get(key);
+    if (gap > 0 && last !== undefined && now - last < gap) {
+      if (!this.doneHeld.has(key)) {
+        const timer = setTimeout(() => {
+          this.doneHeld.delete(key);
+          this.raiseDone(key);
+        }, gap - (now - last));
+        timer.unref();
+        this.doneHeld.set(key, timer);
+      }
+      return;
+    }
+    this.raiseDone(key);
+  }
+
+  private raiseDone(key: SessionKey): void {
+    this.doneShownAt.set(key, (this.deps.now ?? Date.now)());
     const parsed = parseSessionKey(key);
     const session = parsed ? this.deps.sessions.get(parsed.id) : undefined;
     // One "done" per session: a newer one replaces an older that nobody read.
