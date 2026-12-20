@@ -197,6 +197,23 @@ class GlassesInstallTest {
     }
 
     @Test
+    fun a_forced_same_version_push_that_the_glasses_report_as_failed_is_up_to_date_when_the_version_is_in_place() = runTest {
+        val installer = FakeInstaller().apply {
+            result = InstallResult.Failed("The glasses did not install the app.")
+            installed = 10000L
+        }
+        val install = controller(installer)
+        install.install(force = true)
+        assertEquals(GlassesInstallState.UpToDate, install.state.value)
+
+        // Not forced, or the version is not there: the failure stands.
+        val other = FakeInstaller().apply { result = InstallResult.Failed("The glasses did not install the app."); installed = 9999L }
+        val again = controller(other)
+        again.install(force = true)
+        assertEquals(GlassesInstallState.Failed("The glasses did not install the app."), again.state.value)
+    }
+
+    @Test
     fun recheck_finishes_on_an_app_that_arrived_by_adb_and_keeps_a_failure_otherwise() = runTest {
         val installer = FakeInstaller().apply { result = InstallResult.Failed("The glasses did not install the app.") }
         val install = controller(installer)
