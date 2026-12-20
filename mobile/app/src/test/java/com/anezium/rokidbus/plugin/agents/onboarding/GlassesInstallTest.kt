@@ -257,10 +257,13 @@ class GlassesInstallTest {
         install.install()
         assertEquals("an ordinary install is not forced", listOf(false), installer.forced)
 
+        // A failure with the app not in place at the expected version stays a failure.
+        installer.installed = 9999L
         installer.result = InstallResult.Failed("The glasses did not install the app.")
         install.install(force = true)
         assertEquals(listOf(false, true), installer.forced)
         assertTrue(install.state.value is GlassesInstallState.Failed)
+        installer.installed = 10000L
 
         // Retry on the failure screen calls install() plain: it must still replace the same version.
         installer.result = InstallResult.Installed
