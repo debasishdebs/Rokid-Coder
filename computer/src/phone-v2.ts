@@ -153,6 +153,8 @@ export class PhoneV2 {
   private readonly approvalAlerts = new Map<string, string>();
   private readonly questionAlerts = new Map<string, string>();
   private readonly doneAlerts = new Map<SessionKey, string>();
+  /** The open error alert of each session: it ends when the session shows it is working again. */
+  private readonly errorAlerts = new Map<SessionKey, string>();
   private readonly lastError = new Map<string, string>();
   private readonly expiredApprovalAlerts = new Set<string>();
   private readonly now: () => number;
@@ -361,8 +363,22 @@ export class PhoneV2 {
     if (!this.deps.attachRegistry.isAttached("claude", sessionId) || this.lastError.get(key) === message) {
       return;
     }
+    this.clearError(key);
     this.lastError.set(key, message);
-    this.pushAlert(key, "error", { title: "Error", body: message });
+    this.errorAlerts.set(key, this.pushAlert(key, "error", { title: "Error", body: message }));
+  }
+
+  /**
+   * A session that reported an error and is working again (a turn finished, a prompt was typed, a tool asked for
+   * approval) has recovered: its error alert is old news, and is not sent again as a reminder.
+   */
+  private clearError(key: SessionKey): void {
+    const alertId = this.errorAlerts.get(key);
+    if (alertId) {
+      this.errorAlerts.delete(key);
+      this.alerts.withdraw(alertId);
+    }
+    this.lastError.delete(key);
   }
 
   private wireSources(): void {
@@ -390,6 +406,7 @@ export class PhoneV2 {
    * reached), the way a Codex turn/completed is. One Done per Stop.
    */
   onClaudeStop(sessionId: string): void {
+    this.clearError(sessionKeyOf("claude", sessionId));
     if (this.deps.attachRegistry.isAttached("claude", sessionId)) {
       this.onDone(sessionKeyOf("claude", sessionId));
     }
@@ -397,6 +414,7 @@ export class PhoneV2 {
 
   /** The wearer typed at the laptop: a Done nobody read is old news, held or not. */
   onLaptopPrompt(sessionId: string): void {
+    this.clearError(sessionKeyOf("claude", sessionId));
     const alertId = this.doneAlerts.get(sessionKeyOf("claude", sessionId));
     if (alertId) {
       this.alerts.withdraw(alertId);
@@ -463,6 +481,7 @@ export class PhoneV2 {
   }
 
   private onApprovalPending(request: ApprovalRequest): void {
+    this.clearError(request.sessionKey);
     const id = this.pushAlert(request.sessionKey, "approval", {
       title: request.tool,
       body: approvalAlertBody(request),
