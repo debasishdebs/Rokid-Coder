@@ -28,11 +28,23 @@ object ChimeTone {
     /** Half of full scale is the loudest the chime ever gets; a nudge, never a startle. */
     private const val PEAK = 0.45
 
+    /**
+     * Bluetooth audio takes a moment to start streaming, and a 180 ms chime started cold is lost in that moment
+     * (seen on the glasses: the track played, nothing was heard). The player plays the chime inside silence, so the
+     * stream is up before the notes and does not stop on them.
+     */
+    private const val LEAD_MS = 600
+    private const val TAIL_MS = 200
+
     fun pcm(sampleRate: Int = 44_100): ShortArray {
         val first = note(FIRST_HZ, FIRST_MS, sampleRate)
         val second = note(SECOND_HZ, SECOND_MS, sampleRate)
         return first + second
     }
+
+    /** The chime with its silent lead-in and tail: what is actually written to the Bluetooth track. */
+    fun padded(sampleRate: Int = 44_100): ShortArray =
+        ShortArray(sampleRate * LEAD_MS / 1000) + pcm(sampleRate) + ShortArray(sampleRate * TAIL_MS / 1000)
 
     private fun note(hz: Double, ms: Int, sampleRate: Int): ShortArray {
         val count = sampleRate * ms / 1000
@@ -133,7 +145,7 @@ class ChimePlayer(private val context: Context) {
     }
 
     private inner class Playing(private val device: AudioDeviceInfo) {
-        private val pcm = ChimeTone.pcm(SAMPLE_RATE)
+        private val pcm = ChimeTone.padded(SAMPLE_RATE)
         private var track: AudioTrack? = null
         private var unmuted = false
         private var done = false
