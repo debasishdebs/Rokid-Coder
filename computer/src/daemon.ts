@@ -81,6 +81,8 @@ export interface RunningDaemon {
 export interface DaemonOptions {
   /** Test seam: keeps the UDP announce broadcast off the well-known port. */
   discoveryPort?: number;
+  /** Test seam: the least time between two Done cards of one session (default one minute; 0 turns it off). */
+  doneMinIntervalMs?: number;
 }
 
 const APPLIED_ID_RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -749,6 +751,8 @@ async function startDaemonUndoable(daemonOptions: DaemonOptions, undoOnFailure: 
     launcher: launcherRouter,
     takeResetNotices,
     logger,
+    // A session whose subagents keep reporting back would raise a Done card every few minutes.
+    doneMinIntervalMs: daemonOptions.doneMinIntervalMs ?? 60_000,
   });
   phoneV2 = phone;
   const subscribeCodex = (threadId: string): void => {

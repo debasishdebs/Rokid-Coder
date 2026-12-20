@@ -73,7 +73,7 @@ function releaseEnv() {
  * Starts the daemon on fresh ports, retrying up to 5 times when a port turns
  * out to be taken after all (another process drew it between probe and bind).
  */
-async function startOnFreePorts({ base, stateDir, coderDir, claudeDir, phoneHosts, fixedHttpPort, stopHold }) {
+async function startOnFreePorts({ base, stateDir, coderDir, claudeDir, phoneHosts, fixedHttpPort, stopHold, doneMinIntervalMs = 0 }) {
   const previous = startTurn;
   let done;
   startTurn = new Promise((resolve) => { done = resolve; });
@@ -94,7 +94,7 @@ async function startOnFreePorts({ base, stateDir, coderDir, claudeDir, phoneHost
       process.env.NEXUS_AGENTD_STATE_DIR = stateDir;
       process.env.NEXUS_AGENTD_CLAUDE_DIR = claudeDir;
       try {
-        return { daemon: await startDaemon({ discoveryPort }), httpPort, wsPort };
+        return { daemon: await startDaemon({ discoveryPort, doneMinIntervalMs }), httpPort, wsPort };
       } catch (error) {
         if (error?.code !== "EADDRINUSE" || attempt >= 5) throw error;
       }
@@ -149,7 +149,7 @@ function transcriptLine(sessionId) {
  * the Rokid-Coder state dir (name -> JSON value), such as settings.json. `stopHold` defaults to on here, so the
  * hold behaviour is what most tests exercise; production's default is off, and `stopHold: false` tests that.
  */
-async function withDaemon({ transport, tls = true, attached = [], discovered = [], coderFiles = {}, paired = false, httpPort: fixedHttpPort, beforeStart, stopHold = true }, body) {
+async function withDaemon({ transport, tls = true, attached = [], discovered = [], coderFiles = {}, paired = false, httpPort: fixedHttpPort, beforeStart, stopHold = true, doneMinIntervalMs = 0 }, body) {
   await withTempDir(async (dir) => {
     const stateDir = path.join(dir, "nexus-agentd");
     const coderDir = path.join(dir, "rokid-coder");
@@ -203,6 +203,7 @@ async function withDaemon({ transport, tls = true, attached = [], discovered = [
         phoneHosts: transport === "phonelink" ? [`127.0.0.1:${phonePort}`] : [],
         fixedHttpPort,
         stopHold,
+        doneMinIntervalMs,
       });
       daemon = started.daemon;
       const { httpPort, wsPort } = started;

@@ -926,6 +926,26 @@ test("a_claude_transcript_error_pushes_an_error_alert_only_for_attached_sessions
   );
 });
 
+test("done_cards_of_one_session_are_rate_limited_to_one_with_the_latest_text_after_the_interval", async () => {
+  await withDaemon(
+    { transport: "wshub", tls: true, attached: [{ provider: "claude", id: "s1" }], doneMinIntervalMs: 400 },
+    async ({ daemon, phone }) => {
+      // A session whose subagents keep reporting back ends a turn again and again.
+      daemon.phoneV2.onClaudeStop("s1");
+      const first = await phone.waitFor("alert", (f) => f.kind === "done");
+      daemon.phoneV2.onClaudeStop("s1");
+      daemon.phoneV2.onClaudeStop("s1");
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      assert.equal(phone.frames.filter((f) => f.type === "alert" && f.kind === "done").length, 1, "the rest are held back");
+      // After the interval the held ones come out as one card, replacing the first.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const dones = phone.frames.filter((f) => f.type === "alert" && f.kind === "done" && f.reason === "new");
+      assert.equal(dones.length, 2, "one more card after the interval, not three");
+      assert.notEqual(dones[1].id, first.id);
+    },
+  );
+});
+
 test("an_error_alert_ends_when_its_session_works_again_and_is_not_sent_as_a_reminder", async () => {
   await withDaemon(
     { transport: "wshub", tls: true, attached: [{ provider: "claude", id: "s1" }] },
